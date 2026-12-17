@@ -506,6 +506,7 @@ export default function LoginForm({ initialOrganizations }: { initialOrganizatio
                     sx={{
                       mt: '6px',
                       fontSize: 12.5,
+                      fontWeight: 700,
                       color: otpSecondsRemaining > 0 ? '#e5484d' : '#d32f2f',
                       textAlign: 'right',
                     }}
