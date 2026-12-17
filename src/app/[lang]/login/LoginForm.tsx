@@ -267,40 +267,41 @@ export default function LoginForm({ initialOrganizations }: { initialOrganizatio
 
   const isDark = settings.mode === 'dark';
   const primaryPurple = '#5f22d9';
-  const primaryPurpleHover = '#501ab8';
-  const labelColor = isDark ? 'text.primary' : '#1b1730';
-  const mutedColor = isDark ? 'text.secondary' : '#656078';
-  const iconColor = isDark ? 'var(--mui-palette-text-secondary)' : '#6b6680';
+  const buttonGradient = 'linear-gradient(90deg, #7438ef 0%, #5c22d6 100%)';
+  const buttonGradientHover = 'linear-gradient(90deg, #672ce4 0%, #4f1ac2 100%)';
+  const labelColor = isDark ? 'text.primary' : '#1d1a31';
+  const mutedColor = isDark ? 'text.secondary' : '#6c6880';
+  const iconColor = isDark ? 'var(--mui-palette-text-secondary)' : '#646078';
   const fieldSx = {
     '& .MuiOutlinedInput-root': {
-      minHeight: 46,
-      height: 46,
+      minHeight: 44,
+      height: 44,
       borderRadius: '10px',
       backgroundColor: 'background.paper',
-      fontSize: 15,
-      color: isDark ? 'var(--mui-palette-text-primary)' : '#1b1730',
+      fontSize: 14.5,
+      color: isDark ? 'var(--mui-palette-text-primary)' : '#1d1a31',
       '& .MuiInputAdornment-positionStart': {
         marginRight: '10px',
       },
     },
     '& .MuiOutlinedInput-input': {
-      paddingBlock: '11px',
+      paddingBlock: '10px',
       '&::placeholder': {
-        color: isDark ? 'var(--mui-palette-text-secondary)' : '#8a859c',
+        color: isDark ? 'var(--mui-palette-text-secondary)' : '#8c879e',
         opacity: 1,
       },
     },
     '& .MuiSelect-select': {
       display: 'flex',
       alignItems: 'center',
-      paddingBlock: '11px',
+      paddingBlock: '10px',
       paddingLeft: '14px',
     },
     '& .MuiOutlinedInput-notchedOutline': {
-      borderColor: isDark ? 'var(--mui-palette-divider)' : '#dad6e6',
+      borderColor: isDark ? 'var(--mui-palette-divider)' : '#dcd8e8',
     },
     '&:hover .MuiOutlinedInput-notchedOutline': {
-      borderColor: isDark ? 'var(--mui-palette-text-secondary)' : '#bdb6d1',
+      borderColor: isDark ? 'var(--mui-palette-text-secondary)' : '#c0bad4',
     },
     '& .Mui-focused .MuiOutlinedInput-notchedOutline': {
       borderColor: primaryPurple,
@@ -318,29 +319,33 @@ export default function LoginForm({ initialOrganizations }: { initialOrganizatio
   return (
     <Box
       sx={{
+        position: 'relative',
+        overflow: 'hidden',
         minHeight: '100vh',
         display: 'grid',
         placeItems: 'center',
         p: { xs: 2, sm: 3 },
         background: isDark
-          ? 'var(--mui-palette-background-default)'
-          : '#f5f2fb',
+          ? 'linear-gradient(135deg, #1b1828 0%, #241e38 100%)'
+          : 'linear-gradient(135deg, #f9f8ff 0%, #efecfe 52%, #e7e2fd 100%)',
       }}
     >
       <Card
         elevation={0}
         sx={{
-          width: 'min(440px, 100%)',
+          position: 'relative',
+          zIndex: 1,
+          width: 'min(432px, 100%)',
           borderRadius: '22px',
           boxShadow: isDark
-            ? '0 22px 60px rgba(0, 0, 0, .35)'
-            : '0 22px 60px rgba(46, 38, 76, .08)',
+            ? '0 24px 64px rgba(0, 0, 0, .42)'
+            : '0 24px 64px rgba(46, 38, 76, .10)',
           backgroundColor: 'background.paper',
         }}
       >
         <Box
           sx={{
-            p: { xs: 3.5, sm: '40px 42px' },
+            p: { xs: 3.5, sm: '40px' },
           }}
         >
           <Box
@@ -361,8 +366,7 @@ export default function LoginForm({ initialOrganizations }: { initialOrganizatio
                 display: 'flex',
                 justifyContent: 'center',
                 alignItems: 'center',
-                gap: '12px',
-                mb: '22px',
+                mb: '18px',
               }}
             >
               <Box
@@ -375,88 +379,69 @@ export default function LoginForm({ initialOrganizations }: { initialOrganizatio
                     img.src = '/images/logo.png';
                   }
                 }}
-                sx={{ width: 52, height: 44, objectFit: 'contain' }}
+                sx={{ width: 72, height: 54, objectFit: 'contain' }}
               />
-              <Typography
-                sx={{
-                  fontSize: 30,
-                  fontWeight: 700,
-                  lineHeight: 1,
-                  letterSpacing: '-0.02em',
-                  color: isDark ? 'text.primary' : '#18142e',
-                }}
-              >
-                {selectedOrganization?.short_name || 'CRGST'}
-              </Typography>
             </Box>
 
-            <Box
+            <Typography
+              align="center"
               sx={{
-                position: 'relative',
-                width: '100%',
-                height: '1px',
-                backgroundColor: isDark ? 'divider' : '#e5e2ef',
-                mb: '18px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
+                fontSize: 26,
+                lineHeight: 1.25,
+                fontWeight: 700,
+                letterSpacing: '-0.015em',
+                color: labelColor,
+                mb: '8px',
               }}
             >
-              <Box
-                sx={{
-                  width: 60,
-                  height: 3.5,
-                  borderRadius: '999px',
-                  backgroundColor: primaryPurple,
-                }}
-              />
-            </Box>
-
-            {mode !== 'credentials' && (
-              <Typography
-                align="center"
-                sx={{
-                  fontSize: 22,
-                  lineHeight: 1.3,
-                  fontWeight: 700,
-                  color: labelColor,
-                  mb: '6px',
-                }}
-              >
-                {mode === 'otp' ? 'Verify it’s you' : 'Forgot password?'}
-              </Typography>
-            )}
+              {mode === 'credentials'
+                ? `Welcome to ${selectedOrganization?.short_name || 'CRGST'}`
+                : mode === 'otp'
+                  ? 'Verify it’s you'
+                  : 'Forgot password?'}
+            </Typography>
 
             {(mode !== 'otp' || challengeReady) && (
               <Typography
                 align="center"
                 sx={{
-                  fontSize: 16.5,
+                  fontSize: 14.5,
                   color: mutedColor,
+                  maxWidth: 310,
+                  mx: 'auto',
                   mb: '26px',
-                  lineHeight: 1.45,
+                  lineHeight: 1.5,
                 }}
               >
                 {mode === 'credentials'
-                  ? 'Sign in to your account'
+                  ? 'Please sign in to your account and start the adventure.'
                   : mode === 'otp'
                     ? `Enter the four-digit code sent to ${emailHint}.`
                     : 'We’ll send a reset link to the email registered to your account.'}
               </Typography>
             )}
 
-            {error && !organizationLoadError && <Alert severity="error" sx={{ mb: 2, fontSize: 14.5 }}>{error}</Alert>}
-            {notice && <Alert severity="info" sx={{ mb: 2, fontSize: 14.5 }}>{notice}</Alert>}
+            {error && !organizationLoadError && <Alert severity="error" sx={{ mb: 2, fontSize: 14 }}>{error}</Alert>}
+            {notice && <Alert severity="info" sx={{ mb: 2, fontSize: 14 }}>{notice}</Alert>}
 
             {!setupCheckComplete ? (
               <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}><CircularProgress size={26} /></Box>
             ) : organizationLoadError ? (
               <Box sx={{ display: 'grid', gap: 2 }}>
-                <Alert severity="error" sx={{ fontSize: 14.5 }}>{error}</Alert>
+                <Alert severity="error" sx={{ fontSize: 14 }}>{error}</Alert>
                 <Button
                   variant="contained"
                   onClick={retryOrganizationLoad}
-                  sx={{ minHeight: 48, borderRadius: '10px', backgroundColor: primaryPurple, fontSize: 16, fontWeight: 600, textTransform: 'none', '&:hover': { backgroundColor: primaryPurpleHover } }}
+                  sx={{
+                    minHeight: 46,
+                    borderRadius: '10px',
+                    background: buttonGradient,
+                    color: '#fff',
+                    fontSize: 16,
+                    fontWeight: 600,
+                    textTransform: 'none',
+                    '&:hover': { background: buttonGradientHover },
+                  }}
                 >
                   Retry
                 </Button>
@@ -465,17 +450,17 @@ export default function LoginForm({ initialOrganizations }: { initialOrganizatio
               <Box
                 role="status"
                 sx={{
-                  minHeight: 48,
+                  minHeight: 46,
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
                   gap: 1.5,
                   color: mutedColor,
-                  fontSize: 15,
+                  fontSize: 14.5,
                 }}
               >
                 <CircularProgress size={22} />
-                <Typography sx={{ fontSize: 15 }}>Sending verification code…</Typography>
+                <Typography sx={{ fontSize: 14.5 }}>Sending verification code…</Typography>
               </Box>
             ) : mode === 'otp' ? (
               <Box
@@ -483,11 +468,11 @@ export default function LoginForm({ initialOrganizations }: { initialOrganizatio
                 onSubmit={submitOtp}
                 sx={{
                   display: 'grid',
-                  gap: '18px',
+                  gap: '16px',
                 }}
               >
                 <Box>
-                  <Typography component="label" htmlFor="otp-code" sx={{ display: 'block', mb: '6px', fontSize: 14, fontWeight: 600, color: labelColor }}>
+                  <Typography component="label" htmlFor="otp-code" sx={{ display: 'block', mb: '6px', fontSize: 13.5, fontWeight: 600, color: labelColor }}>
                     Verification code
                   </Typography>
                   <TextField
@@ -510,15 +495,22 @@ export default function LoginForm({ initialOrganizations }: { initialOrganizatio
                   size="large"
                   disabled={loading || code.length !== 4}
                   sx={{
-                    minHeight: 48,
+                    minHeight: 46,
                     mt: '4px',
                     borderRadius: '10px',
-                    backgroundColor: primaryPurple,
+                    background: buttonGradient,
+                    color: '#fff',
                     textTransform: 'none',
                     fontWeight: 600,
                     fontSize: 16,
-                    boxShadow: '0 8px 20px rgba(95, 34, 217, .22)',
-                    '&:hover': { backgroundColor: primaryPurpleHover },
+                    boxShadow: '0 10px 22px rgba(95, 34, 217, .26)',
+                    '&:hover': { background: buttonGradientHover },
+                    '&.Mui-disabled': {
+                      background: buttonGradient,
+                      color: '#fff',
+                      opacity: 1,
+                      boxShadow: '0 10px 22px rgba(95, 34, 217, .26)',
+                    },
                   }}
                 >
                   {loading ? <CircularProgress size={22} color="inherit" /> : 'Verify and sign in'}
@@ -536,11 +528,11 @@ export default function LoginForm({ initialOrganizations }: { initialOrganizatio
                 onSubmit={mode === 'forgot' ? requestPasswordReset : submitCredentials}
                 sx={{
                   display: 'grid',
-                  gap: '18px',
+                  gap: '16px',
                 }}
               >
                 <Box>
-                  <Typography component="label" htmlFor="organization-id" sx={{ display: 'block', mb: '6px', fontSize: 14, fontWeight: 600, color: labelColor }}>
+                  <Typography component="label" htmlFor="organization-id" sx={{ display: 'block', mb: '6px', fontSize: 13.5, fontWeight: 600, color: labelColor }}>
                     Organization
                   </Typography>
                   <TextField
@@ -564,7 +556,7 @@ export default function LoginForm({ initialOrganizations }: { initialOrganizatio
                   <Alert severity="warning">No organizations are available. Complete first-time setup to create the initial Admin account.</Alert>
                 )}
                 <Box>
-                  <Typography component="label" htmlFor="login-zid" sx={{ display: 'block', mb: '6px', fontSize: 14, fontWeight: 600, color: labelColor }}>
+                  <Typography component="label" htmlFor="login-zid" sx={{ display: 'block', mb: '6px', fontSize: 13.5, fontWeight: 600, color: labelColor }}>
                     Email or Username
                   </Typography>
                   <TextField
@@ -581,7 +573,7 @@ export default function LoginForm({ initialOrganizations }: { initialOrganizatio
                       input: {
                         startAdornment: (
                           <InputAdornment position="start" sx={{ mr: '10px', color: iconColor }}>
-                            <i className="ri-user-line" style={{ fontSize: 18 }} />
+                            <i className="ri-user-line" style={{ fontSize: 17 }} />
                           </InputAdornment>
                         ),
                       },
@@ -590,7 +582,7 @@ export default function LoginForm({ initialOrganizations }: { initialOrganizatio
                 </Box>
                 {mode === 'credentials' && (
                   <Box>
-                    <Typography component="label" htmlFor="login-password" sx={{ display: 'block', mb: '6px', fontSize: 14, fontWeight: 600, color: labelColor }}>
+                    <Typography component="label" htmlFor="login-password" sx={{ display: 'block', mb: '6px', fontSize: 13.5, fontWeight: 600, color: labelColor }}>
                       Password
                     </Typography>
                     <TextField
@@ -608,7 +600,7 @@ export default function LoginForm({ initialOrganizations }: { initialOrganizatio
                         input: {
                           startAdornment: (
                             <InputAdornment position="start" sx={{ mr: '10px', color: iconColor }}>
-                              <i className="ri-lock-line" style={{ fontSize: 18 }} />
+                              <i className="ri-lock-line" style={{ fontSize: 17 }} />
                             </InputAdornment>
                           ),
                           endAdornment: (
@@ -630,7 +622,7 @@ export default function LoginForm({ initialOrganizations }: { initialOrganizatio
                   </Box>
                 )}
                 {mode === 'credentials' && (
-                  <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mt: '-2px', mb: '4px' }}>
+                  <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mt: '2px', mb: '6px' }}>
                     <FormControlLabel
                       control={
                         <Checkbox
@@ -641,24 +633,24 @@ export default function LoginForm({ initialOrganizations }: { initialOrganizatio
                             <Box
                               component="span"
                               sx={{
-                                width: 17,
-                                height: 17,
+                                width: 16,
+                                height: 16,
                                 borderRadius: '4px',
-                                border: isDark ? '1.5px solid var(--mui-palette-text-secondary)' : '1.5px solid #8a859e',
+                                border: isDark ? '1.5px solid var(--mui-palette-text-secondary)' : '1.5px solid #9691a8',
                                 display: 'inline-block',
                               }}
                             />
                           }
                           sx={{
                             p: 0,
-                            mr: '9px',
+                            mr: '8px',
                             color: primaryPurple,
                             '&.Mui-checked': { color: primaryPurple },
-                            '& .MuiSvgIcon-root': { fontSize: 20 },
+                            '& .MuiSvgIcon-root': { fontSize: 19 },
                           }}
                         />
                       }
-                      label={<Typography sx={{ fontSize: 14.5, color: labelColor }}>Remember me</Typography>}
+                      label={<Typography sx={{ fontSize: 14, color: labelColor }}>Remember me</Typography>}
                       sx={{ ml: 0, mr: 0 }}
                     />
                     <Button
@@ -668,7 +660,7 @@ export default function LoginForm({ initialOrganizations }: { initialOrganizatio
                         p: 0,
                         minWidth: 'auto',
                         textTransform: 'none',
-                        fontSize: 14.5,
+                        fontSize: 14,
                         fontWeight: 500,
                         color: primaryPurple,
                         '&:hover': { backgroundColor: 'transparent', textDecoration: 'underline' },
@@ -684,16 +676,16 @@ export default function LoginForm({ initialOrganizations }: { initialOrganizatio
                   size="large"
                   disabled={loading || !organizationId || !zid || (mode === 'credentials' && !password)}
                   sx={{
-                    minHeight: 48,
+                    minHeight: 46,
                     mt: 0,
                     borderRadius: '10px',
-                    backgroundColor: primaryPurple,
+                    background: buttonGradient,
                     textTransform: 'none',
                     fontWeight: 600,
                     fontSize: 16,
-                    boxShadow: '0 8px 20px rgba(95, 34, 217, .22)',
-                    '&:hover': { backgroundColor: primaryPurpleHover, boxShadow: '0 10px 24px rgba(95, 34, 217, .28)' },
-                    '&.Mui-disabled': { backgroundColor: primaryPurple, color: '#fff', opacity: 1, boxShadow: '0 8px 20px rgba(95, 34, 217, .22)' },
+                    boxShadow: '0 10px 22px rgba(95, 34, 217, .28)',
+                    '&:hover': { background: buttonGradientHover, boxShadow: '0 12px 26px rgba(95, 34, 217, .34)' },
+                    '&.Mui-disabled': { background: buttonGradient, color: '#fff', opacity: 1, boxShadow: '0 10px 22px rgba(95, 34, 217, .28)' },
                   }}
                 >
                   {loading ? <CircularProgress size={22} color="inherit" /> : mode === 'forgot' ? 'Send reset link' : 'Login'}

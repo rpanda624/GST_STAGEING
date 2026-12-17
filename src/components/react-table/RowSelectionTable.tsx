@@ -132,9 +132,10 @@ function RowSelectionTableInner() {
     clearRecentlyAddedKey,
     searchOpen,
     setSearchOpen,
+    paymentMethodFilter,
+    setPaymentMethodFilter,
   } = useLeads();
   const [globalFilter, setGlobalFilter] = useState('');
-  const [paymentMethodFilter, setPaymentMethodFilter] = useState<'all' | 'PayPal' | 'Stripe'>('all');
   const [sorting, setSorting] = useState<SortingState>([]);
   const [tableHovered, setTableHovered] = useState(false);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
@@ -197,16 +198,6 @@ function RowSelectionTableInner() {
       return next;
     });
   }, []);
-
-  const paymentMethodCounts = useMemo(() => {
-    let paypal = 0;
-    let stripe = 0;
-    for (const lead of leads) {
-      if (lead.paymentMethod === 'PayPal') paypal++;
-      else if (lead.paymentMethod === 'Stripe') stripe++;
-    }
-    return { all: leads.length, PayPal: paypal, Stripe: stripe };
-  }, [leads]);
 
   const filteredLeads = useMemo(() => {
     if (paymentMethodFilter === 'all') return leads;
@@ -624,7 +615,11 @@ function RowSelectionTableInner() {
       clearRecentlyAddedKey();
     }, 2400);
     return () => clearTimeout(timer);
-  }, [recentlyAddedKey, clearRecentlyAddedKey, table]);
+  }, [recentlyAddedKey, clearRecentlyAddedKey, setPaymentMethodFilter, table]);
+
+  useEffect(() => {
+    table.setPageIndex(0);
+  }, [paymentMethodFilter, table]);
 
   useLayoutEffect(() => {
     const bodyTable = bodyTableRef.current;
@@ -707,63 +702,6 @@ function RowSelectionTableInner() {
           borderBottomRightRadius: 0,
         }}
       >
-        <Box
-          sx={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: 1,
-            padding: '8px 16px',
-            borderBottom: '1px solid var(--mui-palette-divider)',
-            backgroundColor: 'var(--mui-palette-background-paper)',
-            flexShrink: 0,
-          }}
-        >
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-            <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, mr: 0.5 }}>
-              Filter:
-            </Typography>
-            <Chip
-              size="small"
-              label={`All (${paymentMethodCounts.all})`}
-              clickable
-              color={paymentMethodFilter === 'all' ? 'primary' : 'default'}
-              variant={paymentMethodFilter === 'all' ? 'filled' : 'outlined'}
-              onClick={() => {
-                setPaymentMethodFilter('all');
-                table.setPageIndex(0);
-              }}
-            />
-            <Chip
-              size="small"
-              icon={<PayPalIcon size={16} />}
-              label={`PayPal (${paymentMethodCounts.PayPal})`}
-              clickable
-              color={paymentMethodFilter === 'PayPal' ? 'primary' : 'default'}
-              variant={paymentMethodFilter === 'PayPal' ? 'filled' : 'outlined'}
-              onClick={() => {
-                setPaymentMethodFilter('PayPal');
-                table.setPageIndex(0);
-              }}
-              sx={{ '& .MuiChip-icon': { ml: '6px' } }}
-            />
-            <Chip
-              size="small"
-              icon={<StripeIcon size={16} />}
-              label={`Stripe (${paymentMethodCounts.Stripe})`}
-              clickable
-              color={paymentMethodFilter === 'Stripe' ? 'primary' : 'default'}
-              variant={paymentMethodFilter === 'Stripe' ? 'filled' : 'outlined'}
-              onClick={() => {
-                setPaymentMethodFilter('Stripe');
-                table.setPageIndex(0);
-              }}
-              sx={{ '& .MuiChip-icon': { ml: '6px' } }}
-            />
-          </Box>
-        </Box>
-
         <Collapse in={searchOpen} timeout={260} unmountOnExit sx={{ flexShrink: 0 }}>
           <Box
             sx={{

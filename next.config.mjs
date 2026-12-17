@@ -7,6 +7,7 @@ const nextConfig = {
     optimizePackageImports: ['@mui/material', '@tanstack/react-table'],
   },
   allowedDevOrigins: [
+    '192.168.1.35',
     '192.168.29.42',
     'localhost',
     '127.0.0.1',

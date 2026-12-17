@@ -28,6 +28,7 @@ import {
 } from '@mui/material';
 import { alpha, styled } from '@mui/material/styles';
 import { MaterioLogo } from './MaterioLogo';
+import { PayPalIcon, StripeIcon } from '@/components/icons/PaymentAndFlagIcons';
 import { VERTICAL_NAV_DATA, type NavItem } from '@/data/navigation';
 import { useSettings } from '@/context/SettingsContext';
 import { useLeads } from '@/context/LeadsContext';
@@ -81,7 +82,16 @@ export function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
   const theme = useTheme();
   const isLgDown = useMediaQuery(theme.breakpoints.down('lg'));
   const { settings, updateSettings } = useSettings();
-  const { searchOpen, setSearchOpen, startNavigation } = useLeads();
+  const {
+    leads,
+    searchOpen,
+    setSearchOpen,
+    startNavigation,
+    paymentMethodFilter,
+    setPaymentMethodFilter,
+  } = useLeads();
+  const paypalCount = leads.filter(lead => lead.paymentMethod === 'PayPal').length;
+  const stripeCount = leads.filter(lead => lead.paymentMethod === 'Stripe').length;
   const { user, logout } = useAuth();
   const navSections = VERTICAL_NAV_DATA;
   const displayName = user?.name || 'Account';
@@ -161,7 +171,7 @@ export function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
     const hasChildren = Boolean(item.children && item.children.length > 0);
     const active =
       item.id === 'payment-details'
-        ? pathname === '/payment-details' && !searchOpen
+        ? pathname === '/payment-details' && !searchOpen && paymentMethodFilter === 'all'
         : isItemActive(item, pathname);
     const open = Boolean(openIds[item.id]);
 
@@ -415,6 +425,9 @@ export function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
           <Link
             href={item.href}
             onClick={() => {
+              if (item.id === 'payment-details') {
+                setPaymentMethodFilter('all');
+              }
               setSearchOpen(false);
               startNavigation(item.href!);
               if (isLgDown) onMobileClose();
@@ -680,6 +693,129 @@ export function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
                   </Box>
                 )}
                 {section.items.map(item => renderNavItem(item, 0, topIds))}
+                {section.sectionTitle === 'Payments' &&
+                  ([
+                    {
+                      gateway: 'PayPal' as const,
+                      count: paypalCount,
+                      icon: <PayPalIcon size={18} />,
+                    },
+                    {
+                      gateway: 'Stripe' as const,
+                      count: stripeCount,
+                      icon: <StripeIcon size={18} />,
+                    },
+                  ]).map(({ gateway, count, icon }) => {
+                    const isGatewayActive =
+                      pathname === '/payment-details' && !searchOpen && paymentMethodFilter === gateway;
+                    const gatewayRow = (
+                      <Box
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => {
+                          setPaymentMethodFilter(gateway);
+                          setSearchOpen(false);
+                          if (pathname !== '/payment-details') {
+                            startNavigation('/payment-details');
+                            router.push('/payment-details');
+                          }
+                          if (isLgDown) onMobileClose();
+                        }}
+                        onKeyDown={e => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setPaymentMethodFilter(gateway);
+                            setSearchOpen(false);
+                            if (pathname !== '/payment-details') {
+                              startNavigation('/payment-details');
+                              router.push('/payment-details');
+                            }
+                            if (isLgDown) onMobileClose();
+                          }
+                        }}
+                        sx={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: isMini ? 'center' : 'flex-start',
+                          cursor: 'pointer',
+                          userSelect: 'none',
+                          paddingBlock: '7px',
+                          paddingInlineStart: isMini ? '8px' : '28px',
+                          paddingInlineEnd: isMini ? '8px' : '12px',
+                          borderStartEndRadius: '50px',
+                          borderEndEndRadius: '50px',
+                          minBlockSize: '36px',
+                          color: isGatewayActive
+                            ? 'var(--mui-palette-primary-contrastText)'
+                            : 'var(--mui-palette-text-primary)',
+                          background: isGatewayActive ? activeLeafGradient : 'transparent',
+                          boxShadow: isGatewayActive ? 'var(--mui-customShadows-xs)' : 'none',
+                          transition: 'background-color 150ms ease, padding 300ms ease-in-out',
+                          '&:hover': !isGatewayActive
+                            ? { backgroundColor: 'var(--mui-palette-action-hover)' }
+                            : undefined,
+                        }}
+                      >
+                        <Box
+                          component="span"
+                          sx={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            marginInlineEnd: isMini ? 0 : '10px',
+                            flexShrink: 0,
+                          }}
+                        >
+                          {icon}
+                        </Box>
+                        {!isMini && (
+                          <>
+                            <Box
+                              component="span"
+                              sx={{
+                                flexGrow: 1,
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap',
+                                fontSize: '0.875rem',
+                                lineHeight: 1.4,
+                              }}
+                            >
+                              {gateway}
+                            </Box>
+                            <Chip
+                              label={count}
+                              size="small"
+                              sx={{
+                                marginInlineStart: '8px',
+                                height: '20px',
+                                fontSize: '0.72rem',
+                                fontWeight: 600,
+                                color: isGatewayActive
+                                  ? 'var(--mui-palette-primary-contrastText)'
+                                  : 'var(--mui-palette-text-secondary)',
+                                backgroundColor: isGatewayActive
+                                  ? 'rgba(255, 255, 255, 0.22)'
+                                  : 'var(--mui-palette-action-selected)',
+                                '& .MuiChip-label': { paddingInline: '7px' },
+                              }}
+                            />
+                          </>
+                        )}
+                      </Box>
+                    );
+
+                    return (
+                      <Box component="li" key={`gateway-${gateway}`} sx={{ listStyle: 'none', marginBlockStart: '4px' }}>
+                        {isMini ? (
+                          <Tooltip title={`${gateway} (${count})`} placement="right" arrow>
+                            {gatewayRow}
+                          </Tooltip>
+                        ) : (
+                          gatewayRow
+                        )}
+                      </Box>
+                    );
+                  })}
               </React.Fragment>
             );
           })}

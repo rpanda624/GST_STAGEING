@@ -16,6 +16,7 @@ import { apiFetch } from '@/lib/api';
 const CACHE_KEY = 'materio-gst-stripe-cache-v12';
 
 export type OptimisticTablePerson = TablePerson & { _uiKey?: string };
+export type PaymentMethodFilter = 'all' | 'PayPal' | 'Stripe';
 
 interface LeadsContextValue {
   leads: OptimisticTablePerson[];
@@ -36,6 +37,8 @@ interface LeadsContextValue {
   searchOpen: boolean;
   setSearchOpen: (open: boolean) => void;
   toggleSearch: () => void;
+  paymentMethodFilter: PaymentMethodFilter;
+  setPaymentMethodFilter: (filter: PaymentMethodFilter) => void;
 }
 
 const LeadsContext = createContext<LeadsContextValue | undefined>(undefined);
@@ -55,6 +58,7 @@ export function LeadsProvider({ children }: { children: React.ReactNode }) {
   const [lastAddedMessage, setLastAddedMessage] = useState<string | null>(null);
   const [recentlyAddedKey, setRecentlyAddedKey] = useState<string | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [paymentMethodFilter, setPaymentMethodFilter] = useState<PaymentMethodFilter>('all');
   const paymentSyncInProgress = React.useRef(false);
 
   useEffect(() => {
@@ -331,6 +335,8 @@ export function LeadsProvider({ children }: { children: React.ReactNode }) {
       searchOpen,
       setSearchOpen,
       toggleSearch,
+      paymentMethodFilter,
+      setPaymentMethodFilter,
     }),
     [
       leads,
@@ -349,6 +355,7 @@ export function LeadsProvider({ children }: { children: React.ReactNode }) {
       clearRecentlyAddedKey,
       searchOpen,
       toggleSearch,
+      paymentMethodFilter,
     ]
   );
 
