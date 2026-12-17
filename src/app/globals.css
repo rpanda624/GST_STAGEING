@@ -1,0 +1,290 @@
+@import "../styles/inter-fonts.css";
+@import "../styles/iconify-ri.css";
+
+:root {
+  --border-radius: var(--mui-shape-borderRadius, 6px);
+  --border-color: var(--mui-palette-divider, rgba(46, 38, 61, 0.12));
+  --primary-color: var(--mui-palette-primary-main, #8c57ff);
+  --background-color: var(--mui-palette-background-default, #f4f5fa);
+  --header-height: 64px;
+  --header-z-index: var(--mui-zIndex-appBar, 1100);
+  --footer-z-index: 10;
+  --customizer-z-index: var(--mui-zIndex-drawer, 1200);
+  --search-z-index: var(--mui-zIndex-tooltip, 1500);
+  --drawer-z-index: var(--mui-zIndex-drawer, 1200);
+  --backdrop-color: rgb(var(--mui-mainColorChannels-light, 46 38 61) / 0.5);
+  --mui-mainColorChannels-shadow: var(--mui-mainColorChannels-lightShadow, 46 38 61);
+}
+
+[data-dark],
+[data-mui-color-scheme="dark"] {
+  --backdrop-color: rgba(21, 16, 43, 0.6);
+  --mui-mainColorChannels-shadow: var(--mui-mainColorChannels-darkShadow, 19 17 32);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  width: 100%;
+  font-family: "Inter", sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+  background-color: var(--mui-palette-background-default, #f4f5fa);
+  color: var(--mui-palette-text-primary, rgba(46, 38, 61, 0.9));
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* Custom Materio Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: var(--mui-palette-divider, rgba(46, 38, 61, 0.16));
+  border-radius: 6px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--mui-palette-action-disabled, rgba(46, 38, 61, 0.3));
+}
+
+/* Materio React Table Styling (matches @styles/table.module.css) */
+.materio-table-container,
+.materio-table-body-scroll {
+  --table-scroll-alpha: 0.22;
+}
+
+@supports (-moz-appearance: none) {
+  .materio-table-container,
+  .materio-table-body-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(46, 38, 61, 0.24) transparent;
+  }
+
+  [data-mui-color-scheme="dark"] .materio-table-container,
+  [data-mui-color-scheme="dark"] .materio-table-body-scroll {
+    scrollbar-color: rgba(231, 227, 252, 0.24) transparent;
+  }
+}
+
+.materio-table-container {
+  width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+}
+
+.materio-table-body-scroll {
+  width: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior-y: contain;
+}
+
+.materio-table-container::-webkit-scrollbar {
+  width: 5px;
+  height: 7px;
+}
+
+.materio-table-body-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.materio-table-container::-webkit-scrollbar-track {
+  background: rgba(46, 38, 61, 0.04);
+  border-radius: 999px;
+}
+
+.materio-table-body-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.materio-table-container::-webkit-scrollbar-thumb {
+  background-color: rgba(46, 38, 61, 0.24);
+  border-radius: 999px;
+}
+
+.materio-table-body-scroll::-webkit-scrollbar-thumb {
+  background-color: rgba(46, 38, 61, var(--table-scroll-alpha, 0.22));
+  border-radius: 999px;
+}
+
+.materio-table-container::-webkit-scrollbar-thumb:hover,
+.materio-table-body-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(46, 38, 61, 0.42);
+}
+
+.materio-table-container::-webkit-scrollbar-corner,
+.materio-table-body-scroll::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+[data-mui-color-scheme="dark"] .materio-table-container::-webkit-scrollbar-track {
+  background: rgba(231, 227, 252, 0.05);
+}
+
+[data-mui-color-scheme="dark"] .materio-table-container::-webkit-scrollbar-thumb {
+  background-color: rgba(231, 227, 252, 0.26);
+}
+
+[data-mui-color-scheme="dark"] .materio-table-body-scroll::-webkit-scrollbar-thumb {
+  background-color: rgba(231, 227, 252, var(--table-scroll-alpha, 0.22));
+}
+
+[data-mui-color-scheme="dark"] .materio-table-container::-webkit-scrollbar-thumb:hover,
+[data-mui-color-scheme="dark"] .materio-table-body-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(231, 227, 252, 0.44);
+}
+
+.materio-table {
+  inline-size: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.9375rem;
+}
+
+.materio-table thead {
+  text-transform: uppercase;
+  color: var(--mui-palette-text-primary);
+}
+
+.materio-table thead th {
+  font-weight: 500;
+  font-size: 0.75rem;
+  letter-spacing: 0.2px;
+  line-height: 1;
+  text-align: start;
+  height: 48px;
+  background-color: var(--mui-palette-customColors-tableHeaderBg, #f6f7fb);
+  padding-inline: 16px;
+  padding-block: 0;
+  white-space: nowrap;
+  border: none;
+  vertical-align: middle;
+}
+
+.materio-table thead th:first-of-type {
+  padding-inline-start: 20px;
+}
+
+.materio-table thead th:last-of-type {
+  padding-inline-end: 20px;
+}
+
+.materio-table.materio-table-aligned thead th {
+  vertical-align: middle;
+}
+
+.materio-table tbody {
+  color: var(--mui-palette-text-secondary);
+}
+
+.materio-table tbody tr {
+  transition: background-color 0.15s ease;
+}
+
+.materio-table tbody tr:not(:last-of-type) td {
+  border-block-end: 1px solid var(--mui-palette-divider);
+}
+
+.materio-table tbody tr:hover {
+  background-color: var(--mui-palette-action-hover);
+}
+
+.materio-table tbody tr.selected {
+  background-color: var(--mui-palette-primary-lighterOpacity);
+}
+
+.materio-table tbody td {
+  font-size: 0.9375rem;
+  line-height: 1.4667;
+  block-size: 50px;
+  padding-inline: 16px;
+  padding-block: 8px;
+  white-space: nowrap;
+  color: var(--mui-palette-text-secondary);
+}
+
+.materio-table tbody td:first-of-type {
+  padding-inline-start: 20px;
+}
+
+.materio-table tbody td:last-of-type {
+  padding-inline-end: 20px;
+}
+
+/* Hide Next.js dev overlay floating pill */
+nextjs-portal {
+  display: none !important;
+}
+
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes pageSmoothEnter {
+  from {
+    opacity: 0.55;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.page-smooth-enter {
+  animation: pageSmoothEnter 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes shopifyRowSlideIn {
+  0% {
+    opacity: 0;
+    transform: translateY(-12px);
+    background-color: rgba(86, 202, 0, 0.22);
+    box-shadow: inset 3px 0 0 #56ca00;
+  }
+  22% {
+    opacity: 1;
+    transform: translateY(0);
+    background-color: rgba(86, 202, 0, 0.16);
+    box-shadow: inset 3px 0 0 #56ca00;
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+    background-color: transparent;
+    box-shadow: inset 3px 0 0 transparent;
+  }
+}
+
+.materio-table tbody tr.shopify-row-added {
+  animation: shopifyRowSlideIn 2.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.materio-table tbody tr.shopify-row-added td {
+  animation: shopifyRowSlideIn 2.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}

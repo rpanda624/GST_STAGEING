@@ -1,0 +1,13 @@
+node_modules/
+.next/
+.next-*/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+storage/app/private/
+hts-cache/
+hts-log.txt
+index.html
+backblue.gif
+fade.gif

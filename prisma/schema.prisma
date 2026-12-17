@@ -1,0 +1,305 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model Migration {
+  id        Int    @id @default(autoincrement()) @db.UnsignedInt
+  migration String @db.VarChar(255)
+  batch     Int
+
+  @@map("migrations")
+}
+
+model User {
+  id              BigInt               @id @default(autoincrement()) @db.UnsignedBigInt
+  organizationId  BigInt?              @map("organization_id") @db.UnsignedBigInt
+  name            String               @db.VarChar(255)
+  email           String               @unique(map: "users_email_unique") @db.VarChar(255)
+  zid             String?              @db.VarChar(64)
+  role            String               @default("user") @db.VarChar(16)
+  isActive        Boolean              @default(true) @map("is_active")
+  emailVerifiedAt DateTime?            @map("email_verified_at") @db.Timestamp(0)
+  password        String               @db.VarChar(255)
+  rememberToken   String?              @map("remember_token") @db.VarChar(100)
+  createdAt       DateTime?            @map("created_at") @db.Timestamp(0)
+  updatedAt       DateTime?            @map("updated_at") @db.Timestamp(0)
+  organization    Organization?        @relation(fields: [organizationId], references: [id], onDelete: SetNull, onUpdate: Restrict, map: "users_organization_id_foreign")
+  loginOtpChallenges LoginOtpChallenge[]
+
+  @@unique([organizationId, zid], map: "users_organization_id_zid_unique")
+  @@index([role], map: "users_role_index")
+  @@map("users")
+}
+
+model PasswordResetToken {
+  email     String    @id @db.VarChar(255)
+  token     String    @db.VarChar(255)
+  createdAt DateTime? @map("created_at") @db.Timestamp(0)
+
+  @@map("password_reset_tokens")
+}
+
+model Session {
+  id          String  @id @db.VarChar(255)
+  userId      BigInt? @map("user_id") @db.UnsignedBigInt
+  ipAddress   String? @map("ip_address") @db.VarChar(45)
+  userAgent   String? @map("user_agent") @db.Text
+  payload     String  @db.LongText
+  lastActivity Int    @map("last_activity")
+
+  @@index([userId], map: "sessions_user_id_index")
+  @@index([lastActivity], map: "sessions_last_activity_index")
+  @@map("sessions")
+}
+
+model Cache {
+  key        String @id @db.VarChar(255)
+  value      String @db.MediumText
+  expiration Int
+
+  @@index([expiration], map: "cache_expiration_index")
+  @@map("cache")
+}
+
+model CacheLock {
+  key        String @id @db.VarChar(255)
+  owner      String @db.VarChar(255)
+  expiration Int
+
+  @@index([expiration], map: "cache_locks_expiration_index")
+  @@map("cache_locks")
+}
+
+model Job {
+  id          BigInt @id @default(autoincrement()) @db.UnsignedBigInt
+  queue       String @db.VarChar(255)
+  payload     String @db.LongText
+  attempts    Int    @db.UnsignedTinyInt
+  reservedAt  Int?   @map("reserved_at") @db.UnsignedInt
+  availableAt Int    @map("available_at") @db.UnsignedInt
+  createdAt   Int    @map("created_at") @db.UnsignedInt
+
+  @@index([queue], map: "jobs_queue_index")
+  @@map("jobs")
+}
+
+model JobBatch {
+  id           String  @id @db.VarChar(255)
+  name         String  @db.VarChar(255)
+  totalJobs    Int     @map("total_jobs")
+  pendingJobs  Int     @map("pending_jobs")
+  failedJobs   Int     @map("failed_jobs")
+  failedJobIds String  @map("failed_job_ids") @db.LongText
+  options      String? @db.MediumText
+  cancelledAt  Int?    @map("cancelled_at")
+  createdAt    Int     @map("created_at")
+  finishedAt   Int?    @map("finished_at")
+
+  @@map("job_batches")
+}
+
+model FailedJob {
+  id         BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  uuid       String   @unique(map: "failed_jobs_uuid_unique") @db.VarChar(255)
+  connection String   @db.Text
+  queue      String   @db.Text
+  payload    String   @db.LongText
+  exception  String   @db.LongText
+  failedAt   DateTime @default(now()) @map("failed_at") @db.Timestamp(0)
+
+  @@map("failed_jobs")
+}
+
+model Organization {
+  id          BigInt       @id @default(autoincrement()) @db.UnsignedBigInt
+  name        String       @unique(map: "organizations_name_unique") @db.VarChar(255)
+  isActive    Boolean      @default(true) @map("is_active")
+  shortName   String?      @map("short_name") @db.VarChar(20)
+  logoPath    String?      @map("logo_path") @db.VarChar(255)
+  createdAt   DateTime?    @map("created_at") @db.Timestamp(0)
+  updatedAt   DateTime?    @map("updated_at") @db.Timestamp(0)
+  users       User[]
+  payments    Payment[]
+  stripePayouts StripePayout[]
+  paypalAccountTransactions PayPalAccountTransaction[]
+  paypalAllocations PayPalCumulativeSettlementAllocation[]
+  webhookEvents WebhookEvent[]
+
+  @@map("organizations")
+}
+
+model Payment {
+  id                          BigInt       @id @default(autoincrement()) @db.UnsignedBigInt
+  organizationId              BigInt?      @map("organization_id") @db.UnsignedBigInt
+  leadId                      String?      @unique(map: "payments_lead_id_unique") @map("lead_id") @db.VarChar(32)
+  clientName                  String?      @map("client_name") @db.VarChar(255)
+  email                       String?      @db.VarChar(255)
+  clientNameGateway           String?      @map("client_name_gateway") @db.VarChar(255)
+  emailGateway                String?      @map("email_gateway") @db.VarChar(255)
+  country                     String?      @db.VarChar(64)
+  address                     String?      @db.VarChar(255)
+  amountProcessed             Decimal?     @map("amount_processed") @db.Decimal(12, 2)
+  amountReceived              Decimal?     @map("amount_received") @db.Decimal(12, 2)
+  paymentCurrency             String?      @map("payment_currency") @db.VarChar(10)
+  receivedDate                String?      @map("received_date") @db.VarChar(32)
+  scheduleDate                String?      @map("schedule_date") @db.VarChar(32)
+  reflectDate                 String?      @map("reflect_date") @db.VarChar(32)
+  creditedAtBank              Decimal?     @map("credited_at_bank") @db.Decimal(14, 2)
+  transferDate                String?      @map("transfer_date") @db.VarChar(32)
+  serviceType                 String?      @map("service_type") @db.VarChar(100)
+  invoiceNo                   String?      @map("invoice_no") @db.VarChar(64)
+  invoiceDate                 String?      @map("invoice_date") @db.VarChar(64)
+  paymentMethod               String?      @map("payment_method") @db.VarChar(32)
+  stripePaymentIntentId       String?      @map("stripe_payment_intent_id") @db.VarChar(128)
+  stripeChargeId              String?      @map("stripe_charge_id") @db.VarChar(128)
+  paypalTransactionId         String?      @map("paypal_transaction_id") @db.VarChar(128)
+  paypalEnvironment           String?      @map("paypal_environment") @db.VarChar(16)
+  stripePayoutId              String?      @map("stripe_payout_id") @db.VarChar(128)
+  stripeBalanceTransactionId  String?      @map("stripe_balance_transaction_id") @db.VarChar(128)
+  settlementGross             Decimal?     @map("settlement_gross") @db.Decimal(14, 2)
+  settlementFee               Decimal?     @map("settlement_fee") @db.Decimal(14, 2)
+  settlementNet               Decimal?     @map("settlement_net") @db.Decimal(14, 2)
+  settlementCurrency          String?      @map("settlement_currency") @db.VarChar(10)
+  source                      String       @default("manual") @db.VarChar(32)
+  createdAt                   DateTime?    @map("created_at") @db.Timestamp(0)
+  updatedAt                   DateTime?    @map("updated_at") @db.Timestamp(0)
+  organization                Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull, onUpdate: Restrict, map: "payments_organization_id_foreign")
+  allocations                 PayPalCumulativeSettlementAllocation[]
+
+  @@unique([organizationId, stripePaymentIntentId], map: "payments_org_stripe_intent_unique")
+  @@unique([organizationId, paypalTransactionId], map: "payments_org_paypal_transaction_unique")
+  @@index([stripePayoutId], map: "payments_stripe_payout_id_index")
+  @@index([stripeBalanceTransactionId], map: "payments_stripe_balance_transaction_id_index")
+  @@index([organizationId, paypalEnvironment, paymentMethod], map: "payments_org_paypal_environment_method_index")
+  @@map("payments")
+}
+
+model StripePayout {
+  id               BigInt       @id @default(autoincrement()) @db.UnsignedBigInt
+  organizationId   BigInt?      @map("organization_id") @db.UnsignedBigInt
+  stripePayoutId   String       @map("stripe_payout_id") @db.VarChar(128)
+  amount           Decimal      @default(0) @db.Decimal(14, 2)
+  currency         String       @default("AUD") @db.VarChar(10)
+  status           String       @default("pending") @db.VarChar(32)
+  arrivalDate      String?      @map("arrival_date") @db.VarChar(32)
+  createdDate      String?      @map("created_date") @db.VarChar(32)
+  arrivalTimestamp BigInt       @default(0) @map("arrival_timestamp") @db.UnsignedBigInt
+  destinationLabel String?      @map("destination_label") @db.VarChar(255)
+  transactionCount Int          @default(0) @map("transaction_count") @db.UnsignedInt
+  createdAt        DateTime?    @map("created_at") @db.Timestamp(0)
+  updatedAt        DateTime?    @map("updated_at") @db.Timestamp(0)
+  organization     Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull, onUpdate: Restrict, map: "stripe_payouts_organization_id_foreign")
+
+  @@unique([organizationId, stripePayoutId], map: "stripe_payouts_org_payout_unique")
+  @@index([arrivalTimestamp], map: "stripe_payouts_arrival_timestamp_index")
+  @@map("stripe_payouts")
+}
+
+model LoginOtpChallenge {
+  challengeId String    @id @map("challenge_id") @db.VarChar(36)
+  userId      BigInt    @map("user_id") @db.UnsignedBigInt
+  codeHash    String    @map("code_hash") @db.VarChar(255)
+  attempts    Int       @default(0) @db.UnsignedTinyInt
+  expiresAt   DateTime  @default(now()) @map("expires_at") @db.Timestamp(0)
+  lastSentAt  DateTime? @map("last_sent_at") @db.Timestamp(0)
+  consumedAt  DateTime? @map("consumed_at") @db.Timestamp(0)
+  createdAt   DateTime? @map("created_at") @db.Timestamp(0)
+  updatedAt   DateTime? @map("updated_at") @db.Timestamp(0)
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "login_otp_challenges_user_id_foreign")
+
+  @@index([expiresAt], map: "login_otp_challenges_expires_at_index")
+  @@index([userId], map: "login_otp_challenges_user_id_foreign")
+  @@map("login_otp_challenges")
+}
+
+model AuthSetupState {
+  id          Int       @id @db.UnsignedTinyInt
+  completedAt DateTime? @map("completed_at") @db.Timestamp(0)
+  createdAt   DateTime? @map("created_at") @db.Timestamp(0)
+  updatedAt   DateTime? @map("updated_at") @db.Timestamp(0)
+
+  @@map("auth_setup_state")
+}
+
+model PayPalAccountTransaction {
+  id                       BigInt       @id @default(autoincrement()) @db.UnsignedBigInt
+  organizationId           BigInt       @map("organization_id") @db.UnsignedBigInt
+  environment              String       @db.VarChar(16)
+  transactionId            String       @map("transaction_id") @db.VarChar(128)
+  eventCode                String       @map("event_code") @db.VarChar(16)
+  status                   String?      @db.VarChar(16)
+  amount                   Decimal?     @db.Decimal(14, 2)
+  currency                 String?      @db.VarChar(10)
+  paypalReferenceId        String?      @map("paypal_reference_id") @db.VarChar(128)
+  paypalReferenceIdType    String?      @map("paypal_reference_id_type") @db.VarChar(10)
+  paymentTrackingId        String?      @map("payment_tracking_id") @db.VarChar(128)
+  bankReferenceId          String?      @map("bank_reference_id") @db.VarChar(128)
+  feeAmount                Decimal?     @map("fee_amount") @db.Decimal(23, 8)
+  netAmount                Decimal?     @map("net_amount") @db.Decimal(23, 8)
+  withdrawalAmount         Decimal?     @map("withdrawal_amount") @db.Decimal(23, 8)
+  availableBalance         Decimal?     @map("available_balance") @db.Decimal(23, 8)
+  availableBalanceCurrency String?      @map("available_balance_currency") @db.VarChar(3)
+  rawData                  Json?        @map("raw_data")
+  transactionTime          DateTime?    @map("transaction_time") @db.Timestamp(0)
+  subject                  String?      @db.VarChar(255)
+  createdAt                DateTime?    @map("created_at") @db.Timestamp(0)
+  updatedAt                DateTime?    @map("updated_at") @db.Timestamp(0)
+  organization             Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "paypal_account_transactions_organization_id_foreign")
+  allocations              PayPalCumulativeSettlementAllocation[]
+
+  @@unique([organizationId, environment, transactionId], map: "paypal_account_transactions_org_env_transaction_unique")
+  @@index([organizationId, environment, eventCode, transactionTime], map: "paypal_account_transactions_org_env_event_time_index")
+  @@map("paypal_account_transactions")
+}
+
+model PayPalCumulativeSettlementAllocation {
+  id                       BigInt                  @id @default(autoincrement()) @db.UnsignedBigInt
+  organizationId           BigInt                  @map("organization_id") @db.UnsignedBigInt
+  environment              String                  @db.VarChar(16)
+  paymentId                BigInt                  @map("payment_id") @db.UnsignedBigInt
+  paypalAccountTransactionId BigInt                @map("paypal_account_transaction_id") @db.UnsignedBigInt
+  paymentTransactionId     String?                 @map("payment_transaction_id") @db.VarChar(128)
+  paypalWithdrawalId       String                  @map("paypal_withdrawal_id") @db.VarChar(128)
+  payoutDate               DateTime                @map("payout_date") @db.Date
+  currency                 String                  @db.VarChar(3)
+  allocatedAmount          Decimal                 @map("allocated_amount") @db.Decimal(23, 8)
+  matchingMethod           String                  @map("matching_method") @db.VarChar(40)
+  allocationStatus         String                  @default("ACTIVE") @map("allocation_status") @db.VarChar(30)
+  createdAt                DateTime?               @map("created_at") @db.Timestamp(0)
+  updatedAt                DateTime?               @map("updated_at") @db.Timestamp(0)
+  organization             Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "paypal_cumulative_settlement_allocations_organization_id_foreign")
+  payment                  Payment                 @relation(fields: [paymentId], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "paypal_cumulative_settlement_allocations_payment_id_foreign")
+  accountTransaction       PayPalAccountTransaction @relation(fields: [paypalAccountTransactionId], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "paypal_cumulative_paypal_transaction_fk")
+
+  @@unique([organizationId, paypalAccountTransactionId, paymentId], map: "paypal_cumulative_org_payout_payment_unique")
+  @@index([organizationId, environment, paymentId, allocationStatus], map: "paypal_cumulative_org_payment_status_index")
+  @@index([paypalAccountTransactionId], map: "paypal_cumulative_paypal_transaction_fk")
+  @@index([paymentId], map: "paypal_cumulative_settlement_allocations_payment_id_foreign")
+  @@map("paypal_cumulative_settlement_allocations")
+}
+
+model WebhookEvent {
+  id             BigInt       @id @default(autoincrement()) @db.UnsignedBigInt
+  provider       String       @db.VarChar(16)
+  organizationId BigInt       @map("organization_id") @db.UnsignedBigInt
+  environment    String       @db.VarChar(16)
+  eventId        String       @map("event_id") @db.VarChar(255)
+  eventType      String       @map("event_type") @db.VarChar(255)
+  payload        Json
+  status         String       @default("RECEIVED") @db.VarChar(20)
+  attempts       Int          @default(0) @db.UnsignedInt
+  lastError      String?      @map("last_error") @db.LongText
+  processedAt    DateTime?    @map("processed_at") @db.Timestamp(0)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamp(0)
+  updatedAt      DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamp(0)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "webhook_events_organization_id_foreign")
+
+  @@unique([provider, organizationId, environment, eventId], map: "webhook_events_provider_org_env_event_unique")
+  @@index([status, updatedAt], map: "webhook_events_status_updated_index")
+  @@map("webhook_events")
+}
