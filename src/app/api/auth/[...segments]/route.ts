@@ -280,7 +280,7 @@ async function startLogin(
         userId: user.id,
         codeHash,
         attempts: 0,
-        expiresAt: new Date(now.getTime() + 5 * 60 * 1000),
+        expiresAt: new Date(now.getTime() + 2 * 60 * 1000),
         lastSentAt: now,
         createdAt: now,
         updatedAt: now,
@@ -302,7 +302,7 @@ async function startLogin(
     await sendEmail(
       user.email,
       'Sign-in verification',
-      `<h1>Sign-in verification</h1><p>Hello ${htmlEscape(user.name)},</p><p>Your CRGST verification code is:</p><p style="font-size:28px;font-weight:bold;letter-spacing:8px">${code}</p><p>This code expires in five minutes. If you did not request it, you can ignore this message.</p>`
+      `<h1>Sign-in verification</h1><p>Hello ${htmlEscape(user.name)},</p><p>Your CRGST verification code is:</p><p style="font-size:28px;font-weight:bold;letter-spacing:8px">${code}</p><p>This code expires in two minutes. If you did not request it, you can ignore this message.</p>`
     );
   } catch (error) {
     logAuthFailure('Could not send sign-in verification email', error);
@@ -316,7 +316,7 @@ async function startLogin(
   return NextResponse.json({
     challengeId,
     emailHint: formatEmailHint(user.email),
-    expiresInSeconds: 300,
+    expiresInSeconds: 120,
   }, { status: 201 });
 }
 
@@ -344,7 +344,7 @@ async function resendOtp(body: Record<string, unknown>): Promise<NextResponse> {
     await sendEmail(
       challenge.user.email,
       'Sign-in verification',
-      `<h1>Sign-in verification</h1><p>Hello ${htmlEscape(challenge.user.name)},</p><p>Your CRGST verification code is:</p><p style="font-size:28px;font-weight:bold;letter-spacing:8px">${code}</p><p>This code expires in five minutes. If you did not request it, you can ignore this message.</p>`
+      `<h1>Sign-in verification</h1><p>Hello ${htmlEscape(challenge.user.name)},</p><p>Your CRGST verification code is:</p><p style="font-size:28px;font-weight:bold;letter-spacing:8px">${code}</p><p>This code expires in two minutes. If you did not request it, you can ignore this message.</p>`
     );
   } catch (error) {
     logAuthFailure('Could not resend sign-in verification email', error);
@@ -356,12 +356,15 @@ async function resendOtp(body: Record<string, unknown>): Promise<NextResponse> {
     data: {
       codeHash,
       attempts: 0,
-      expiresAt: new Date(Date.now() + 5 * 60 * 1000),
+      expiresAt: new Date(Date.now() + 2 * 60 * 1000),
       lastSentAt: new Date(),
       updatedAt: new Date(),
     },
   });
-  return NextResponse.json({ message: 'A new verification code was sent.' });
+  return NextResponse.json({
+    message: 'A new verification code was sent.',
+    expiresInSeconds: 120,
+  });
 }
 
 async function verifyOtp(

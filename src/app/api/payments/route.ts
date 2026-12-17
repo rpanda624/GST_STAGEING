@@ -17,6 +17,7 @@ import {
   syncPayPal,
 } from '@/lib/paypal-sync';
 import { reconcilePayPalPayouts } from '@/lib/paypal-reconciliation';
+import { comparePaymentRows } from '@/lib/payment-row-order';
 import { stripeAccountForOrganization } from '@/lib/provider-config';
 import { invalidateStripePaymentSync, stripeNeedsSync, syncStripe } from '@/lib/stripe-sync';
 
@@ -54,6 +55,14 @@ function formattedDate(date: Date): string {
     year: 'numeric',
     timeZone: 'UTC',
   }).format(date).replaceAll('/', '-');
+}
+
+function receivedDateTimestamp(value: string): number {
+  const match = /^(\d{2})-(\d{2})-(\d{4})$/.exec(value);
+  if (!match) return 0;
+  const [, day, month, year] = match;
+  const timestamp = Date.UTC(Number(year), Number(month) - 1, Number(day));
+  return Number.isFinite(timestamp) ? timestamp : 0;
 }
 
 function serializePayment(payment: {
@@ -222,8 +231,11 @@ async function listPayments(request: NextRequest): Promise<NextResponse> {
     if (paypalConfigured) {
       try {
         await syncPayPal(organizationId, true);
-      } catch {
-        console.error('PayPal transaction sync failed.', { organizationId: organizationId.toString() });
+      } catch (error) {
+        console.error('PayPal transaction sync failed.', {
+          organizationId: organizationId.toString(),
+          error: error instanceof Error ? error.message : 'Unknown PayPal sync error.',
+        });
         syncErrors.push('PayPal transaction sync failed.');
       }
     }
@@ -271,6 +283,8 @@ async function listPayments(request: NextRequest): Promise<NextResponse> {
   ]);
   const payoutById = new Map(payouts.map((payout) => [payout.stripePayoutId, payout]));
   const allocationCounts = new Map<bigint, Set<bigint>>();
+  const payPalBatchTimeline = new Map<string, number>();
+  const paymentById = new Map(payments.map(payment => [payment.id, payment]));
   const allocationsByPaymentId = new Map<
     bigint,
     typeof allocations
@@ -282,6 +296,13 @@ async function listPayments(request: NextRequest): Promise<NextResponse> {
     const paymentAllocations = allocationsByPaymentId.get(allocation.paymentId) ?? [];
     paymentAllocations.push(allocation);
     allocationsByPaymentId.set(allocation.paymentId, paymentAllocations);
+    const payment = paymentById.get(allocation.paymentId);
+    const receivedTimestamp = receivedDateTimestamp(payment?.receivedDate ?? '');
+    const batchId = allocation.accountTransaction.transactionId;
+    const currentTimeline = payPalBatchTimeline.get(batchId);
+    if (currentTimeline === undefined || receivedTimestamp < currentTimeline) {
+      payPalBatchTimeline.set(batchId, receivedTimestamp);
+    }
   }
 
   const rowEntries = payments.flatMap((payment) => {
@@ -338,8 +359,19 @@ async function listPayments(request: NextRequest): Promise<NextResponse> {
         payoutAllocationAmount: allocation ? Number(allocation.allocatedAmount) : null,
         payoutMatchingMethod: allocation?.matchingMethod ?? '',
       };
+      const payoutGroupId = row.paypalPayoutId || (row.stripePayoutId ?? '');
       return {
         row,
+        receivedTimestamp: receivedDateTimestamp(payment.receivedDate ?? ''),
+        timelineTimestamp: payment.paymentMethod === 'PayPal' && payoutGroupId
+          ? payPalBatchTimeline.get(payoutGroupId) ?? receivedDateTimestamp(payment.receivedDate ?? '')
+          : receivedDateTimestamp(payment.receivedDate ?? ''),
+        payoutGroupId,
+        paymentMethod: payment.paymentMethod ?? '',
+        payoutTimestamp: payout ? Number(payout.arrivalTimestamp) : 0,
+        withdrawalTimestamp: withdrawal?.transactionTime?.getTime() ?? 0,
+        createdTimestamp: payment.createdAt?.getTime() ?? 0,
+        id: payment.id,
         rank: payment.source === 'manual' && !payment.stripePayoutId
           ? 0
           : payout
@@ -347,19 +379,9 @@ async function listPayments(request: NextRequest): Promise<NextResponse> {
             : allocation
               ? 2
               : 3,
-        payoutTimestamp: payout ? Number(payout.arrivalTimestamp) : 0,
-        withdrawalTimestamp: withdrawal?.transactionTime?.getTime() ?? 0,
-        createdTimestamp: payment.createdAt?.getTime() ?? 0,
-        id: payment.id,
       };
     });
-  }).sort((left, right) =>
-    left.rank - right.rank ||
-    right.payoutTimestamp - left.payoutTimestamp ||
-    right.withdrawalTimestamp - left.withdrawalTimestamp ||
-    right.createdTimestamp - left.createdTimestamp ||
-    (left.id < right.id ? 1 : left.id > right.id ? -1 : 0)
-  );
+  }).sort(comparePaymentRows);
 
   const paypalWithdrawals = withdrawals.map((transaction) => {
     const status = (transaction.status ?? '').toUpperCase();

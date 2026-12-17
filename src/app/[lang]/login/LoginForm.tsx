@@ -59,6 +59,7 @@ export default function LoginForm({ initialOrganizations }: { initialOrganizatio
   const [challengeId, setChallengeId] = useState('');
   const [emailHint, setEmailHint] = useState('');
   const [challengeReady, setChallengeReady] = useState(false);
+  const [otpSecondsRemaining, setOtpSecondsRemaining] = useState(120);
   const [mode, setMode] = useState<LoginMode>('credentials');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -73,6 +74,14 @@ export default function LoginForm({ initialOrganizations }: { initialOrganizatio
       router.replace('/payment-details');
     }
   }, [router, user]);
+
+  useEffect(() => {
+    if (mode !== 'otp' || !challengeReady || otpSecondsRemaining <= 0) return;
+    const timer = setTimeout(() => {
+      setOtpSecondsRemaining(seconds => Math.max(0, seconds - 1));
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [challengeReady, mode, otpSecondsRemaining]);
 
   useEffect(() => {
     const pageTitle = mode === 'otp' ? 'Verify it’s you' : mode === 'forgot' ? 'Forgot password' : 'Sign in';
@@ -183,6 +192,7 @@ export default function LoginForm({ initialOrganizations }: { initialOrganizatio
     setEmailHint('');
     setCode('');
     setChallengeReady(false);
+    setOtpSecondsRemaining(120);
     setMode('otp');
     setLoading(true);
     try {
@@ -195,6 +205,7 @@ export default function LoginForm({ initialOrganizations }: { initialOrganizatio
 
       setChallengeId(body.challengeId);
       setEmailHint(body.emailHint);
+      setOtpSecondsRemaining(body.expiresInSeconds ?? 120);
       setChallengeReady(true);
     } catch (requestError) {
       setMode('credentials');
@@ -238,6 +249,7 @@ export default function LoginForm({ initialOrganizations }: { initialOrganizatio
       const body = await response.json();
       if (!response.ok) throw new Error(body.message || 'Could not resend the code.');
       setNotice(body.message);
+      setOtpSecondsRemaining(body.expiresInSeconds ?? 120);
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : 'Could not resend the code.');
     } finally {
@@ -488,12 +500,26 @@ export default function LoginForm({ initialOrganizations }: { initialOrganizatio
                     autoFocus
                     required
                   />
+                  <Typography
+                    role="timer"
+                    aria-live="polite"
+                    sx={{
+                      mt: '6px',
+                      fontSize: 12.5,
+                      color: otpSecondsRemaining > 0 ? '#e5484d' : '#d32f2f',
+                      textAlign: 'right',
+                    }}
+                  >
+                    {otpSecondsRemaining > 0
+                      ? `Code expires in ${Math.floor(otpSecondsRemaining / 60)}:${String(otpSecondsRemaining % 60).padStart(2, '0')}`
+                      : 'Code expired — request a new one'}
+                  </Typography>
                 </Box>
                 <Button
                   type="submit"
                   variant="contained"
                   size="large"
-                  disabled={loading || code.length !== 4}
+                  disabled={loading || code.length !== 4 || otpSecondsRemaining <= 0}
                   sx={{
                     minHeight: 46,
                     mt: '4px',
@@ -518,7 +544,7 @@ export default function LoginForm({ initialOrganizations }: { initialOrganizatio
                 <Button variant="text" onClick={() => void resendOtp()} disabled={loading} sx={{ textTransform: 'none', color: primaryPurple }}>
                   Resend code
                 </Button>
-                <Button variant="text" color="inherit" onClick={() => { setMode('credentials'); setChallengeReady(false); setError(''); setNotice(''); }} sx={{ textTransform: 'none' }}>
+                <Button variant="text" color="inherit" onClick={() => { setMode('credentials'); setChallengeReady(false); setOtpSecondsRemaining(120); setError(''); setNotice(''); }} sx={{ textTransform: 'none' }}>
                   Back to sign in
                 </Button>
               </Box>

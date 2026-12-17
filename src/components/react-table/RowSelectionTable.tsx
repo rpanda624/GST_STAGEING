@@ -121,6 +121,40 @@ function payoutGroupId(person: Pick<TablePerson, 'stripePayoutId' | 'paypalPayou
   return '';
 }
 
+function PayoutCreditedAtBank({
+  person,
+  count,
+}: {
+  person: OptimisticTablePerson;
+  count: number;
+}) {
+  const formatted = formatSettlementCurrency(person.creditedAtBank, person.settlementCurrency);
+  return (
+    <Box
+      sx={{
+        display: 'inline-flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        gap: '4px',
+      }}
+    >
+      <Typography variant="body2" fontWeight={700} color="text.primary">
+        {formatted}
+        {person.settlementCurrency ? ` ${person.settlementCurrency}` : ''}
+      </Typography>
+      {count > 0 && (
+        <Chip
+          size="small"
+          color="success"
+          variant="tonal"
+          label={`${count} ${count === 1 ? 'client' : 'clients'} • View`}
+          sx={{ height: '20px', fontSize: '0.7rem', cursor: 'pointer' }}
+        />
+      )}
+    </Box>
+  );
+}
+
 function RowSelectionTableInner() {
   const {
     leads,
@@ -467,30 +501,7 @@ function RowSelectionTableInner() {
             return formatted;
           }
 
-          return (
-            <Box
-              sx={{
-                display: 'inline-flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                gap: '4px',
-              }}
-            >
-              <Typography variant="body2" fontWeight={700} color="text.primary">
-                {formatted}
-                {orig.settlementCurrency ? ` ${orig.settlementCurrency}` : ''}
-              </Typography>
-              {count > 0 && (
-                <Chip
-                  size="small"
-                  color="success"
-                  variant="tonal"
-                  label={`${count} ${count === 1 ? 'client' : 'clients'} • View`}
-                  sx={{ height: '20px', fontSize: '0.7rem', cursor: 'pointer' }}
-                />
-              )}
-            </Box>
-          );
+          return <PayoutCreditedAtBank person={orig} count={count} />;
         },
       }),
       columnHelper.accessor('transferDate', {
@@ -1025,10 +1036,22 @@ function RowSelectionTableInner() {
                                       : undefined
                                   }
                                 >
-                                  {applyMerge ? (
-                                    <Box sx={{ position: 'sticky', top: '12px', paddingBlock: '10px' }}>
-                                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                                    </Box>
+                                  {colId === 'creditedAtBank' &&
+                                  payoutId &&
+                                  original.creditedAtBank !== null ? (
+                                    applyMerge ? (
+                                      <Box sx={{ position: 'sticky', top: '12px', paddingBlock: '10px' }}>
+                                        <PayoutCreditedAtBank
+                                          person={original}
+                                          count={original.payoutTransactionCount ?? 0}
+                                        />
+                                      </Box>
+                                    ) : (
+                                      <PayoutCreditedAtBank
+                                        person={original}
+                                        count={original.payoutTransactionCount ?? 0}
+                                      />
+                                    )
                                   ) : (
                                     flexRender(cell.column.columnDef.cell, cell.getContext())
                                   )}
