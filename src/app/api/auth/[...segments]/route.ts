@@ -41,7 +41,7 @@ function isPositiveInteger(value: number): boolean {
 }
 
 function formatEmailHint(email: string): string {
-  const [local = '', domain = ''] = email.split('@');
+  const [local = '', domain = ''] = email.trim().split('@');
   return `${local.slice(0, 1)}***@${domain}`;
 }
 
@@ -592,12 +592,12 @@ async function logout(request: NextRequest): Promise<NextResponse> {
 }
 
 const RATE_LIMITS: Record<string, number> = {
-  setup: 3,
-  login: 5,
-  'verify-otp': 8,
-  'resend-otp': 3,
-  'forgot-password': 3,
-  'reset-password': 5,
+  setup: 5,
+  login: 15,
+  'verify-otp': 15,
+  'resend-otp': 5,
+  'forgot-password': 10,
+  'reset-password': 10,
 };
 
 async function dispatchPost(

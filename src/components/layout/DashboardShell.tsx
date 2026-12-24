@@ -22,18 +22,20 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (navigatingTo) {
       setOverlayTarget(navigatingTo);
-      setOverlayVisible(true);
-      return;
+      const showTimer = setTimeout(() => {
+        setOverlayVisible(true);
+      }, 150);
+      return () => clearTimeout(showTimer);
     }
 
-    if (overlayVisible) {
-      setOverlayVisible(false);
-      const timer = setTimeout(() => {
+    setOverlayVisible(false);
+    if (overlayTarget) {
+      const hideTimer = setTimeout(() => {
         setOverlayTarget(null);
-      }, 220);
-      return () => clearTimeout(timer);
+      }, 180);
+      return () => clearTimeout(hideTimer);
     }
-  }, [navigatingTo, overlayVisible]);
+  }, [navigatingTo, overlayTarget]);
 
   const showFormSkeleton =
     Boolean(overlayTarget?.includes('/forms/'))

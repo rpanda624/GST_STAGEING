@@ -96,6 +96,7 @@ a {
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior-y: contain;
+  contain: layout style;
 }
 
 .materio-table-container::-webkit-scrollbar {
@@ -218,7 +219,7 @@ a {
   line-height: 1.4667;
   block-size: 50px;
   padding-inline: 16px;
-  padding-block: 8px;
+  padding-block: 6px;
   white-space: nowrap;
   color: var(--mui-palette-text-secondary);
 }

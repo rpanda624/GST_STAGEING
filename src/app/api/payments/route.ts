@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { randomInt } from 'node:crypto';
 import Stripe from 'stripe';
 import { prisma } from '@/lib/prisma';
 import {
@@ -9,7 +8,11 @@ import {
   safeIdNumber,
   validationError,
 } from '@/lib/auth-server';
+import { formatInvoiceNo, nextSerializedInvoiceDate } from '@/lib/invoice-format';
+import { nextSerializedLeadId } from '@/lib/lead-id';
 import {
+  createSandboxPayPalPayment,
+  invalidatePayPalSync,
   paypalEnvironment,
   paypalIsConfigured,
   paypalNeedsSync,
@@ -91,6 +94,7 @@ function serializePayment(payment: {
   paymentMethod: string | null;
   stripePaymentIntentId: string | null;
   stripeChargeId: string | null;
+  paypalTransactionId: string | null;
   stripePayoutId: string | null;
   settlementCurrency: string | null;
   source: string;
@@ -120,7 +124,7 @@ function serializePayment(payment: {
     invoiceDate: payment.invoiceDate ?? '',
     paymentMethod: payment.paymentMethod ?? '',
     gatewayTransactionId: payment.paymentMethod === 'PayPal'
-      ? ''
+      ? payment.paypalTransactionId ?? ''
       : payment.stripeChargeId ?? payment.stripePaymentIntentId ?? '',
     stripePaymentIntentId: payment.stripePaymentIntentId,
     stripePayoutId: payment.stripePayoutId ?? '',
@@ -216,31 +220,31 @@ async function listPayments(request: NextRequest): Promise<NextResponse> {
       }, { status: 422 });
     }
 
-    const syncErrors: string[] = [];
+    const syncJobs: Promise<unknown>[] = [];
     if (!paypalOnly && stripeConfigured) {
-      try {
-        await syncStripe(organizationId, {
+      syncJobs.push(
+        syncStripe(organizationId, {
           force: true,
           incremental: request.nextUrl.searchParams.get('full') !== '1',
-        });
-      } catch {
-        console.error('Stripe payment sync failed.', { organizationId: organizationId.toString() });
-        syncErrors.push('Stripe sync failed.');
-      }
+        }).catch(() => {
+          console.warn('Stripe payment sync skipped due to transient error.', {
+            organizationId: organizationId.toString(),
+          });
+        })
+      );
     }
     if (paypalConfigured) {
-      try {
-        await syncPayPal(organizationId, true);
-      } catch (error) {
-        console.error('PayPal transaction sync failed.', {
-          organizationId: organizationId.toString(),
-          error: error instanceof Error ? error.message : 'Unknown PayPal sync error.',
-        });
-        syncErrors.push('PayPal transaction sync failed.');
-      }
+      syncJobs.push(
+        syncPayPal(organizationId, true).catch((error) => {
+          console.warn('PayPal transaction sync skipped due to transient error.', {
+            organizationId: organizationId.toString(),
+            error: error instanceof Error ? error.message : 'Unknown PayPal sync error.',
+          });
+        })
+      );
     }
-    if (syncErrors.length) {
-      return NextResponse.json({ error: syncErrors.join(' ') }, { status: 502 });
+    if (syncJobs.length > 0) {
+      await Promise.all(syncJobs);
     }
   }
 
@@ -448,15 +452,10 @@ async function createPayment(request: NextRequest): Promise<NextResponse> {
       message: `Lead ID "${leadId}" already exists. Leave blank to auto-generate or enter a unique ID.`,
     }, { status: 422 });
   }
-  const nextCount = (await prisma.payment.count()) + 1;
   const invoiceDate = (fields.invoiceDate as string | undefined) ||
-    `${receivedDate}/${String(nextCount).padStart(3, '0')}`;
-  const invoiceMatch = /^(\d{2})-(\d{2})/.exec(receivedDate);
-  const todayParts = formattedDate(today).split('-');
+    await nextSerializedInvoiceDate(receivedDate);
   const invoiceNo = (fields.invoiceNo as string | undefined) ||
-    (invoiceMatch
-      ? `${leadId}/${invoiceMatch[1]}/${invoiceMatch[2]}`
-      : `${leadId}/${todayParts[0]}/${todayParts[1]}`);
+    formatInvoiceNo(leadId, receivedDate);
   const processed = (fields.amountProcessed as number | undefined) ?? 0;
   const received = (fields.amountReceived as number | undefined) ??
     Math.round(processed * 0.971 * 100) / 100;
@@ -473,6 +472,13 @@ async function createPayment(request: NextRequest): Promise<NextResponse> {
   let stripeIntentId: string | null = null;
   let stripeChargeId: string | null = null;
   let stripeWarning: string | null = null;
+  let paypalTransactionId: string | null = null;
+  let paypalEnv: 'sandbox' | 'live' | null = null;
+  let paypalSettlementGross: number | null = null;
+  let paypalSettlementFee: number | null = null;
+  let paypalSettlementNet: number | null = null;
+  let paypalSettlementCurrency: string | null = null;
+  let paypalWarning: string | null = null;
 
   if (paymentMethod === 'Stripe' && stripeAccount?.secret && processed > 0) {
     try {
@@ -507,8 +513,31 @@ async function createPayment(request: NextRequest): Promise<NextResponse> {
     } catch (error) {
       stripeWarning = error instanceof Error ? error.message : 'Stripe request failed.';
     }
+  } else if (paymentMethod === 'PayPal' && processed > 0) {
+    try {
+      const result = await createSandboxPayPalPayment({
+        organizationId,
+        leadId,
+        clientName,
+        invoiceNo,
+        description: `${serviceType} - ${invoiceNo}`,
+        amount: processed,
+        countryIso,
+      });
+      if (result) {
+        paypalTransactionId = result.captureId;
+        paypalEnv = result.environment;
+        paypalSettlementGross = result.gross;
+        paypalSettlementFee = result.fee;
+        paypalSettlementNet = result.net;
+        paypalSettlementCurrency = result.currency;
+      }
+    } catch (error) {
+      paypalWarning = error instanceof Error ? error.message : 'PayPal request failed.';
+    }
   }
 
+  const resolvedReceived = paypalSettlementNet ?? received;
   const payment = await prisma.payment.create({
     data: {
       organizationId,
@@ -520,7 +549,7 @@ async function createPayment(request: NextRequest): Promise<NextResponse> {
       country,
       address,
       amountProcessed: processed,
-      amountReceived: received,
+      amountReceived: resolvedReceived,
       paymentCurrency: 'USD',
       receivedDate,
       scheduleDate,
@@ -533,27 +562,33 @@ async function createPayment(request: NextRequest): Promise<NextResponse> {
       paymentMethod,
       stripePaymentIntentId: stripeIntentId,
       stripeChargeId,
+      paypalTransactionId,
+      paypalEnvironment: paypalEnv,
+      settlementGross: paypalSettlementGross,
+      settlementFee: paypalSettlementFee,
+      settlementNet: paypalSettlementNet,
+      settlementCurrency: paypalSettlementCurrency,
       source: 'manual',
       createdAt: today,
       updatedAt: today,
     },
   });
-  await invalidateStripePaymentSync(organizationId);
+  if (paymentMethod === 'PayPal') {
+    await invalidatePayPalSync(organizationId);
+  } else {
+    await invalidateStripePaymentSync(organizationId);
+  }
   return NextResponse.json({
     data: serializePayment(payment),
     stripeIntentId,
     stripeWarning,
+    paypalTransactionId,
+    paypalWarning,
   }, { status: 201 });
 }
 
 async function generateLeadId(): Promise<string> {
-  for (let attempt = 0; attempt < 200; attempt++) {
-    const candidate = `KP${String(randomInt(1, 10_000)).padStart(4, '0')}`;
-    if (!(await prisma.payment.findUnique({ where: { leadId: candidate }, select: { id: true } }))) {
-      return candidate;
-    }
-  }
-  return `KP${String((await prisma.payment.count()) + 1001).padStart(4, '0')}`;
+  return nextSerializedLeadId();
 }
 
 async function deletePayments(request: NextRequest): Promise<NextResponse> {

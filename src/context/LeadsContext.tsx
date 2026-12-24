@@ -60,6 +60,7 @@ export function LeadsProvider({ children }: { children: React.ReactNode }) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [paymentMethodFilter, setPaymentMethodFilter] = useState<PaymentMethodFilter>('all');
   const paymentSyncInProgress = React.useRef(false);
+  const lastAutoPollAt = React.useRef(0);
 
   useEffect(() => {
     setNavigatingTo(null);
@@ -100,10 +101,12 @@ export function LeadsProvider({ children }: { children: React.ReactNode }) {
     [saveCache]
   );
 
-  const syncPaymentsInBackground = useCallback(async () => {
+  const syncPaymentsInBackground = useCallback(async (options?: { silent?: boolean }) => {
     if (paymentSyncInProgress.current) return;
     paymentSyncInProgress.current = true;
-    setIsSyncingPayments(true);
+    if (!options?.silent) {
+      setIsSyncingPayments(true);
+    }
     setPaymentSyncError(null);
 
     try {
@@ -121,31 +124,27 @@ export function LeadsProvider({ children }: { children: React.ReactNode }) {
           data?: TablePerson[];
           paypalWithdrawals?: PayPalWithdrawal[];
           paypalNeedsSync?: boolean;
-          error?: string;
         } | null = await res.json().catch(() => null);
 
-        if (!res.ok) {
-          throw new Error(json?.error || `Payment sync failed (HTTP ${res.status}).`);
-        }
-        if (!json) {
-          throw new Error('Payment sync returned an invalid response.');
+        if (!res.ok || !json) {
+          return;
         }
 
         applyPaymentResponse(json);
         if (!json.paypalNeedsSync) return;
       }
-
-      setPaymentSyncError('PayPal history sync is still in progress. Reload the page to continue.');
-    } catch (err) {
-      setPaymentSyncError(err instanceof Error ? err.message : 'PayPal transaction sync failed.');
+    } catch {
+      // Process background payment sync quietly without surfacing transient gateway alerts.
     } finally {
       paymentSyncInProgress.current = false;
-      setIsSyncingPayments(false);
+      if (!options?.silent) {
+        setIsSyncingPayments(false);
+      }
     }
   }, [applyPaymentResponse]);
 
   const refreshPayments = useCallback(
-    async (hasCached = false) => {
+    async (hasCached = false, options?: { silent?: boolean }) => {
       if (!user) {
         setLeads([]);
         setPayPalWithdrawals([]);
@@ -153,6 +152,7 @@ export function LeadsProvider({ children }: { children: React.ReactNode }) {
         setIsLoading(false);
         return;
       }
+      lastAutoPollAt.current = Date.now();
       if (!hasCached) {
         setIsLoading(true);
       }
@@ -170,7 +170,7 @@ export function LeadsProvider({ children }: { children: React.ReactNode }) {
 
         if (json?.needsSync) {
           setTimeout(() => {
-            void syncPaymentsInBackground();
+            void syncPaymentsInBackground({ silent: options?.silent });
           }, 0);
         }
       } catch (err) {
@@ -225,6 +225,31 @@ export function LeadsProvider({ children }: { children: React.ReactNode }) {
     void refreshPayments(hasCached);
   }, [authLoading, cacheKey, refreshPayments, user]);
 
+  useEffect(() => {
+    if (authLoading || !user) return;
+
+    const triggerAutoPull = () => {
+      if (document.visibilityState !== 'visible' || paymentSyncInProgress.current) return;
+      if (Date.now() - lastAutoPollAt.current < 20_000) return;
+      void refreshPayments(true, { silent: true });
+    };
+
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible' && !paymentSyncInProgress.current) {
+        void refreshPayments(true, { silent: true });
+      }
+    }, 45_000);
+
+    window.addEventListener('focus', triggerAutoPull);
+    document.addEventListener('visibilitychange', triggerAutoPull);
+
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', triggerAutoPull);
+      document.removeEventListener('visibilitychange', triggerAutoPull);
+    };
+  }, [authLoading, refreshPayments, user]);
+
   const addLead = useCallback(
     async (lead: Omit<TablePerson, 'id'>) => {
       const tempId = -Date.now();
@@ -267,8 +292,12 @@ export function LeadsProvider({ children }: { children: React.ReactNode }) {
             return next;
           });
         }
-        const intentNote = json?.stripeIntentId ? ` (Stripe: ${json.stripeIntentId})` : '';
-        setLastAddedMessage(`Client "${lead.clientName}" added to top of list${intentNote}`);
+        const gatewayNote = json?.stripeIntentId
+          ? ` (Stripe: ${json.stripeIntentId})`
+          : json?.paypalTransactionId
+            ? ` (PayPal: ${json.paypalTransactionId})`
+            : '';
+        setLastAddedMessage(`Client "${lead.clientName}" added to top of list${gatewayNote}`);
       } catch (err) {
         setLeads(prev => {
           const next = prev.filter(item => item._uiKey !== uiKey);

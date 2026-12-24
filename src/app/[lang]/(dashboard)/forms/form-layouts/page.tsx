@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -105,15 +105,8 @@ export default function FormLayoutsAddLeadPage() {
     }
 
     const existingIds = new Set(leads.map(item => item.leadId).filter(Boolean));
-    let resolvedLeadId = leadId.trim();
-    if (!resolvedLeadId) {
-      let candidate = '';
-      for (let attempt = 0; attempt < 200; attempt++) {
-        candidate = `KP${String(Math.floor(1 + Math.random() * 9999)).padStart(4, '0')}`;
-        if (!existingIds.has(candidate)) break;
-      }
-      resolvedLeadId = candidate;
-    } else if (existingIds.has(resolvedLeadId)) {
+    const resolvedLeadId = leadId.trim();
+    if (resolvedLeadId && existingIds.has(resolvedLeadId)) {
       setSubmitError(`Lead ID "${resolvedLeadId}" already exists. Leave blank to auto-generate.`);
       return;
     }
@@ -125,7 +118,8 @@ export default function FormLayoutsAddLeadPage() {
     const now = new Date();
     const invDay = dateParts ? dateParts[1] : String(now.getDate()).padStart(2, '0');
     const invMonth = dateParts ? dateParts[2] : String(now.getMonth() + 1).padStart(2, '0');
-    const nextInvNo = `${resolvedLeadId}/${invDay}/${invMonth}`;
+    const resolvedInvoiceNo =
+      invoiceNo.trim() || (resolvedLeadId ? `${resolvedLeadId}/${invDay}/${invMonth}` : '');
 
     setSubmitting(true);
     setSubmitError(null);
@@ -147,7 +141,7 @@ export default function FormLayoutsAddLeadPage() {
         creditedAtBank: Number(creditedAtBank) || 0,
         transferDate: transferDate.trim() || getTodayFormatted(3),
         serviceType: serviceType.trim() || 'Digital Marketing',
-        invoiceNo: invoiceNo.trim() || nextInvNo,
+        invoiceNo: resolvedInvoiceNo,
         invoiceDate: resolvedInvoiceDate,
         paymentMethod: paymentMethod || 'Stripe',
       });
@@ -160,8 +154,21 @@ export default function FormLayoutsAddLeadPage() {
     }
   };
 
+  const countryMenuItems = useMemo(
+    () =>
+      COUNTRY_OPTIONS.map(c => (
+        <MenuItem key={c} value={c}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <CircularCountryFlag country={c} size={20} />
+            <span>{c}</span>
+          </Box>
+        </MenuItem>
+      )),
+    []
+  );
+
   return (
-    <Fade in timeout={280}>
+    <Fade in timeout={150}>
       <Grid container spacing={6}>
         <Grid size={{ xs: 12 }}>
           <Card>
@@ -326,14 +333,7 @@ export default function FormLayoutsAddLeadPage() {
                       <MenuItem value="" disabled>
                         Select country
                       </MenuItem>
-                      {COUNTRY_OPTIONS.map(c => (
-                        <MenuItem key={c} value={c}>
-                          <Box sx={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                            <CircularCountryFlag country={c} size={20} />
-                            <span>{c}</span>
-                          </Box>
-                        </MenuItem>
-                      ))}
+                      {countryMenuItems}
                     </TextField>
                   </Grid>
 

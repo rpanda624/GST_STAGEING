@@ -386,14 +386,17 @@ export function sendEmail(
       port,
       secure,
       auth: { user: username, pass: password },
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 15_000,
     });
-    const fromName = process.env.MAIL_FROM_NAME || 'CRGST';
+    const fromName = (process.env.MAIL_FROM_NAME || 'CRGST').trim() || 'CRGST';
     return transporter.sendMail({
       from: {
         name: fromName.replace(/[\r\n"]/g, ''),
-        address: fromAddress,
+        address: fromAddress.trim(),
       },
-      to,
+      to: to.trim(),
       subject,
       html,
     });

@@ -1,9 +1,10 @@
 import 'server-only';
 
-import { randomInt } from 'node:crypto';
 import Stripe from 'stripe';
 import { prisma } from '@/lib/prisma';
 import { deleteCache, getCache, setCache } from '@/lib/database-cache';
+import { formatInvoiceNo, nextSerializedInvoiceDate } from '@/lib/invoice-format';
+import { nextSerializedLeadId } from '@/lib/lead-id';
 import { stripeAccountForOrganization } from '@/lib/provider-config';
 import type { Prisma } from '@prisma/client';
 
@@ -107,13 +108,7 @@ function limited(value: string | null, max: number): string | null {
 }
 
 async function generateLeadId(): Promise<string> {
-  for (let attempt = 0; attempt < 200; attempt++) {
-    const candidate = `KP${String(randomInt(1, 10_000)).padStart(4, '0')}`;
-    if (!(await prisma.payment.findUnique({ where: { leadId: candidate }, select: { id: true } }))) {
-      return candidate;
-    }
-  }
-  return `KP${String((await prisma.payment.count()) + 1001).padStart(4, '0')}`;
+  return nextSerializedLeadId();
 }
 
 async function serviceMaps(stripe: Stripe, organizationId: bigint): Promise<ServiceMaps> {
@@ -351,13 +346,13 @@ export async function upsertStripeCharge(
   const invoiceNumber =
     stringValue(invoice?.number) ??
     metadataValue(charge.metadata, 'invoice_no') ??
-    `${leadId}/${formattedDate(charge.created).slice(0, 5).replace('-', '/')}`;
+    formatInvoiceNo(leadId, receivedDate);
   const invoiceCreated = numberValue(invoice?.created);
   const invoiceDate = existing?.invoiceDate ??
     (invoiceCreated !== null
       ? formattedDate(invoiceCreated)
       : metadataValue(charge.metadata, 'invoice_date') ??
-        `${receivedDate}/${String(existing?.id ?? (await prisma.payment.count()) + 1).padStart(3, '0')}`);
+        await nextSerializedInvoiceDate(receivedDate));
 
   await prisma.payment.upsert({
     where: {
@@ -469,13 +464,13 @@ export async function upsertStripePaymentIntent(
   const invoiceNumber =
     stringValue(invoice?.number) ??
     metadataValue(intent.metadata, 'invoice_no') ??
-    `${leadId}/${formattedDate(intent.created).slice(0, 5).replace('-', '/')}`;
+    formatInvoiceNo(leadId, receivedDate);
   const invoiceCreated = numberValue(invoice?.created);
   const invoiceDate = existing?.invoiceDate ??
     (invoiceCreated !== null
       ? formattedDate(invoiceCreated)
       : metadataValue(intent.metadata, 'invoice_date') ??
-        `${receivedDate}/${String(existing?.id ?? (await prisma.payment.count()) + 1).padStart(3, '0')}`);
+        await nextSerializedInvoiceDate(receivedDate));
 
   await prisma.payment.upsert({
     where: {

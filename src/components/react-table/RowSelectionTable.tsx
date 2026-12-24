@@ -3,6 +3,7 @@
 import React, {
   Suspense,
   useCallback,
+  useDeferredValue,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -121,6 +122,10 @@ function payoutGroupId(person: Pick<TablePerson, 'stripePayoutId' | 'paypalPayou
   return '';
 }
 
+const ROW_HEIGHT = 50;
+const VIRTUAL_THRESHOLD = 60;
+const VIRTUAL_OVERSCAN = 14;
+
 function PayoutCreditedAtBank({
   person,
   count,
@@ -130,28 +135,35 @@ function PayoutCreditedAtBank({
 }) {
   const formatted = formatSettlementCurrency(person.creditedAtBank, person.settlementCurrency);
   return (
-    <Box
-      sx={{
+    <div
+      style={{
         display: 'inline-flex',
         flexDirection: 'column',
         alignItems: 'center',
-        gap: '4px',
+        gap: '2px',
+        lineHeight: 1.15,
       }}
     >
-      <Typography variant="body2" fontWeight={700} color="text.primary">
+      <span
+        style={{
+          fontSize: '0.8125rem',
+          fontWeight: 700,
+          color: 'var(--mui-palette-text-primary)',
+        }}
+      >
         {formatted}
         {person.settlementCurrency ? ` ${person.settlementCurrency}` : ''}
-      </Typography>
+      </span>
       {count > 0 && (
         <Chip
           size="small"
           color="success"
           variant="tonal"
           label={`${count} ${count === 1 ? 'client' : 'clients'} • View`}
-          sx={{ height: '20px', fontSize: '0.7rem', cursor: 'pointer' }}
+          sx={{ height: '18px', fontSize: '0.6875rem', cursor: 'pointer' }}
         />
       )}
-    </Box>
+    </div>
   );
 }
 
@@ -369,7 +381,7 @@ function RowSelectionTableInner() {
     if (searchOpen) {
       const timer = setTimeout(() => {
         searchInputRef.current?.focus();
-      }, 150);
+      }, 40);
       return () => clearTimeout(timer);
     } else {
       setGlobalFilter('');
@@ -384,8 +396,7 @@ function RowSelectionTableInner() {
         cell: ({ row, table }) => {
           const { pageIndex: currentPageIndex, pageSize: currentPageSize } =
             table.getState().pagination;
-          const idxOnPage = table.getRowModel().rows.findIndex(r => r.id === row.id);
-          return idxOnPage >= 0 ? currentPageIndex * currentPageSize + idxOnPage + 1 : '';
+          return currentPageIndex * currentPageSize + row.index + 1;
         },
       }),
       columnHelper.accessor('leadId', {
@@ -428,10 +439,10 @@ function RowSelectionTableInner() {
 
           const { label } = resolveCountryDisplay(country);
           return (
-            <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
               <CircularCountryFlag country={country} size={22} />
               <span>{label}</span>
-            </Box>
+            </span>
           );
         },
       }),
@@ -529,23 +540,18 @@ function RowSelectionTableInner() {
           }
 
           return (
-            <Box
-              sx={{
+            <div
+              title={method}
+              aria-label={method}
+              style={{
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 width: '100%',
               }}
             >
-              <Tooltip title={method} arrow>
-                <Box
-                  sx={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
-                  aria-label={method}
-                >
-                  {method === 'PayPal' ? <PayPalIcon size={24} /> : <StripeIcon size={24} />}
-                </Box>
-              </Tooltip>
-            </Box>
+              {method === 'PayPal' ? <PayPalIcon size={24} /> : <StripeIcon size={24} />}
+            </div>
           );
         },
       }),
@@ -556,26 +562,26 @@ function RowSelectionTableInner() {
           if (!transactionId) return '';
 
           return (
-            <Tooltip title={transactionId} arrow>
-              <Typography
-                component="span"
-                variant="body2"
-                sx={{
-                  display: 'block',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                {transactionId}
-              </Typography>
-            </Tooltip>
+            <span
+              title={transactionId}
+              style={{
+                display: 'block',
+                fontSize: '0.875rem',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {transactionId}
+            </span>
           );
         },
       }),
     ],
     []
   );
+
+  const deferredGlobalFilter = useDeferredValue(globalFilter);
 
   const table = useReactTable({
     data: filteredLeads,
@@ -584,7 +590,7 @@ function RowSelectionTableInner() {
       enableSorting: false,
     },
     state: {
-      globalFilter,
+      globalFilter: deferredGlobalFilter,
       columnOrder,
       sorting,
     },
@@ -613,6 +619,109 @@ function RowSelectionTableInner() {
 
   const pageIndex = table.getState().pagination.pageIndex;
   const pageSize = table.getState().pagination.pageSize;
+  const pageRows = table.getRowModel().rows;
+  const isVirtualized = pageRows.length > VIRTUAL_THRESHOLD;
+  const [scrollWindow, setScrollWindow] = useState({ start: 0, end: 40 });
+  const scrollRafRef = useRef(0);
+
+  const updateScrollWindow = useCallback(() => {
+    const el = bodyScrollRef.current;
+    const total = pageRows.length;
+    if (!el || total <= VIRTUAL_THRESHOLD) {
+      setScrollWindow(prev => (prev.start === 0 && prev.end === total ? prev : { start: 0, end: total }));
+      return;
+    }
+    const visibleCount = Math.max(12, Math.ceil((el.clientHeight || 720) / ROW_HEIGHT));
+    const startIdx = Math.max(0, Math.floor(el.scrollTop / ROW_HEIGHT) - VIRTUAL_OVERSCAN);
+    const endIdx = Math.min(total, startIdx + visibleCount + VIRTUAL_OVERSCAN * 2);
+    setScrollWindow(prev => (prev.start === startIdx && prev.end === endIdx ? prev : { start: startIdx, end: endIdx }));
+  }, [pageRows.length]);
+
+  useEffect(() => {
+    if (bodyScrollRef.current) {
+      bodyScrollRef.current.scrollTop = 0;
+    }
+    updateScrollWindow();
+  }, [pageIndex, pageSize, paymentMethodFilter, globalFilter, updateScrollWindow]);
+
+  useEffect(() => {
+    const el = bodyScrollRef.current;
+    if (!el) return;
+    updateScrollWindow();
+
+    const onScroll = () => {
+      if (scrollRafRef.current) return;
+      scrollRafRef.current = requestAnimationFrame(() => {
+        scrollRafRef.current = 0;
+        updateScrollWindow();
+      });
+    };
+
+    const observer = new ResizeObserver(updateScrollWindow);
+    observer.observe(el);
+    el.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      observer.disconnect();
+      el.removeEventListener('scroll', onScroll);
+      if (scrollRafRef.current) {
+        cancelAnimationFrame(scrollRafRef.current);
+        scrollRafRef.current = 0;
+      }
+    };
+  }, [updateScrollWindow]);
+
+  const { mergedSpanByRowIdx, renderStartIdx, renderEndIdx } = useMemo(() => {
+    const spans = pageRows.map((r, i) => {
+      const pid = payoutGroupId(r.original);
+      const canMerge = Boolean(pid && r.original.creditedAtBank !== null);
+      if (!canMerge) {
+        return { skip: false, span: 1 };
+      }
+      if (
+        i > 0 &&
+        payoutGroupId(pageRows[i - 1].original) === pid &&
+        pageRows[i - 1].original.creditedAtBank !== null
+      ) {
+        return { skip: true, span: 0 };
+      }
+      let span = 1;
+      while (
+        i + span < pageRows.length &&
+        payoutGroupId(pageRows[i + span].original) === pid &&
+        pageRows[i + span].original.creditedAtBank !== null
+      ) {
+        span++;
+      }
+      return { skip: false, span };
+    });
+
+    if (!isVirtualized) {
+      return {
+        mergedSpanByRowIdx: spans,
+        renderStartIdx: 0,
+        renderEndIdx: pageRows.length,
+      };
+    }
+
+    // Keep merged rowSpan groups atomic so top/bottom virtual spacers never slice across a group.
+    let start = Math.max(0, Math.min(scrollWindow.start, pageRows.length));
+    while (start > 0 && spans[start]?.skip) {
+      start--;
+    }
+
+    let end = Math.max(start, Math.min(scrollWindow.end, pageRows.length));
+    if (end > start && end < pageRows.length) {
+      while (end < pageRows.length && spans[end]?.skip) {
+        end++;
+      }
+    }
+
+    return {
+      mergedSpanByRowIdx: spans,
+      renderStartIdx: start,
+      renderEndIdx: end,
+    };
+  }, [pageRows, isVirtualized, scrollWindow.start, scrollWindow.end]);
 
   useEffect(() => {
     if (!recentlyAddedKey) return;
@@ -651,6 +760,7 @@ function RowSelectionTableInner() {
       if (th && th.scrollWidth > th.clientWidth + 1) {
         maxW = Math.max(maxW, Math.ceil(th.scrollWidth) + 4);
       }
+      // Measure only the currently mounted window of rows (<= ~50 rows) so 500-row pages never stall layout.
       for (const tr of bodyRows) {
         const td = tr.querySelector(`td[data-col-id="${colId}"]`) as HTMLTableCellElement | null;
         if (td && td.colSpan === 1 && td.scrollWidth > td.clientWidth + 1) {
@@ -666,7 +776,7 @@ function RowSelectionTableInner() {
     if (changed) {
       setColWidths(nextWidths);
     }
-  }, [filteredLeads, globalFilter, pageIndex, pageSize, colWidths, columnOrder, table]);
+  }, [filteredLeads, globalFilter, pageIndex, pageSize, renderStartIdx, renderEndIdx, colWidths, columnOrder, table]);
 
   const dataReady = !isLoading || leads.length > 0;
   const [mountSkeletonOverlay, setMountSkeletonOverlay] = useState(!dataReady);
@@ -713,7 +823,7 @@ function RowSelectionTableInner() {
           borderBottomRightRadius: 0,
         }}
       >
-        <Collapse in={searchOpen} timeout={260} unmountOnExit sx={{ flexShrink: 0 }}>
+        <Collapse in={searchOpen} timeout={150} sx={{ flexShrink: 0 }}>
           <Box
             sx={{
               padding: '12px 20px',
@@ -948,7 +1058,7 @@ function RowSelectionTableInner() {
                   ))}
                 </colgroup>
                 <tbody>
-                  {table.getRowModel().rows.length === 0 ? (
+                  {pageRows.length === 0 ? (
                     <tr>
                       <td
                         colSpan={table.getVisibleFlatColumns().length}
@@ -966,39 +1076,32 @@ function RowSelectionTableInner() {
                       </td>
                     </tr>
                   ) : (
-                    (() => {
-                      const pageRows = table.getRowModel().rows;
-                      const mergedSpanByRowIdx = pageRows.map((r, i) => {
-                        const pid = payoutGroupId(r.original);
-                        const canMerge = Boolean(pid && r.original.creditedAtBank !== null);
-                        if (!canMerge) {
-                          return { skip: false, span: 1 };
-                        }
-                        if (
-                          i > 0 &&
-                          payoutGroupId(pageRows[i - 1].original) === pid &&
-                          pageRows[i - 1].original.creditedAtBank !== null
-                        ) {
-                          return { skip: true, span: 0 };
-                        }
-                        let span = 1;
-                        while (
-                          i + span < pageRows.length &&
-                          payoutGroupId(pageRows[i + span].original) === pid &&
-                          pageRows[i + span].original.creditedAtBank !== null
-                        ) {
-                          span++;
-                        }
-                        return { skip: false, span };
-                      });
-
-                      return pageRows.map((row, rowIdx) => {
+                    <>
+                      {renderStartIdx > 0 && (
+                        <tr aria-hidden="true" style={{ height: `${renderStartIdx * ROW_HEIGHT}px` }}>
+                          <td
+                            colSpan={table.getVisibleLeafColumns().length}
+                            style={{
+                              height: `${renderStartIdx * ROW_HEIGHT}px`,
+                              padding: 0,
+                              border: 'none',
+                            }}
+                          />
+                        </tr>
+                      )}
+                      {pageRows.slice(renderStartIdx, renderEndIdx).map((row, sliceOffset) => {
+                        const rowIdx = renderStartIdx + sliceOffset;
                         const original = row.original as OptimisticTablePerson;
                         const isNewlyAdded = Boolean(recentlyAddedKey && original._uiKey === recentlyAddedKey);
                         const mergeMeta = mergedSpanByRowIdx[rowIdx];
+                        const slNoValue = pageIndex * pageSize + rowIdx + 1;
 
                         return (
-                          <tr key={row.id} className={isNewlyAdded ? 'shopify-row-added' : undefined}>
+                          <tr
+                            key={row.id}
+                            className={isNewlyAdded ? 'shopify-row-added' : undefined}
+                            style={{ height: `${ROW_HEIGHT}px` }}
+                          >
                             {row.getVisibleCells().map(cell => {
                               const colId = cell.column.id;
                               const isMergedCol =
@@ -1036,16 +1139,18 @@ function RowSelectionTableInner() {
                                       : undefined
                                   }
                                 >
-                                  {colId === 'creditedAtBank' &&
+                                  {colId === 'slNo' ? (
+                                    slNoValue
+                                  ) : colId === 'creditedAtBank' &&
                                   payoutId &&
                                   original.creditedAtBank !== null ? (
                                     applyMerge ? (
-                                      <Box sx={{ position: 'sticky', top: '12px', paddingBlock: '10px' }}>
+                                      <div style={{ position: 'sticky', top: '8px', paddingBlock: '4px' }}>
                                         <PayoutCreditedAtBank
                                           person={original}
                                           count={original.payoutTransactionCount ?? 0}
                                         />
-                                      </Box>
+                                      </div>
                                     ) : (
                                       <PayoutCreditedAtBank
                                         person={original}
@@ -1060,8 +1165,23 @@ function RowSelectionTableInner() {
                             })}
                           </tr>
                         );
-                      });
-                    })()
+                      })}
+                      {renderEndIdx < pageRows.length && (
+                        <tr
+                          aria-hidden="true"
+                          style={{ height: `${(pageRows.length - renderEndIdx) * ROW_HEIGHT}px` }}
+                        >
+                          <td
+                            colSpan={table.getVisibleLeafColumns().length}
+                            style={{
+                              height: `${(pageRows.length - renderEndIdx) * ROW_HEIGHT}px`,
+                              padding: 0,
+                              border: 'none',
+                            }}
+                          />
+                        </tr>
+                      )}
+                    </>
                   )}
                 </tbody>
               </table>

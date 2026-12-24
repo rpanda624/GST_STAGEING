@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { paypalAccountForOrganization } from '@/lib/provider-config';
+import { resolvePayPalInvoiceDate, resolvePayPalInvoiceNo } from '@/lib/invoice-format';
 import { uniqueLeadId } from '@/lib/paypal-sync';
 import { processWebhookEvent } from '@/lib/webhook-events';
 
@@ -41,17 +42,90 @@ function formattedDate(date: Date): string {
   }).format(date).replaceAll('/', '-');
 }
 
+async function verifyWebhookSignature(
+  baseUrl: string,
+  token: string,
+  request: NextRequest,
+  webhookId: string,
+  event: JsonRecord
+): Promise<{ ok: boolean; verified: boolean; status: number }> {
+  const verificationResponse = await fetch(
+    `${baseUrl}/v1/notifications/verify-webhook-signature`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({
+        auth_algo: request.headers.get('paypal-auth-algo'),
+        cert_url: request.headers.get('paypal-cert-url'),
+        transmission_id: request.headers.get('paypal-transmission-id'),
+        transmission_sig: request.headers.get('paypal-transmission-sig'),
+        transmission_time: request.headers.get('paypal-transmission-time'),
+        webhook_id: webhookId,
+        webhook_event: event,
+      }),
+      signal: AbortSignal.timeout(10_000),
+    }
+  );
+  const verificationBody: unknown = await verificationResponse.json().catch(() => null);
+  return {
+    ok: verificationResponse.ok,
+    verified:
+      verificationResponse.ok &&
+      isRecord(verificationBody) &&
+      verificationBody.verification_status === 'SUCCESS',
+    status: verificationResponse.status,
+  };
+}
+
+async function listRegisteredWebhookIds(
+  baseUrl: string,
+  token: string,
+  configuredWebhookId: string,
+  requestHost: string | null
+): Promise<string[]> {
+  const response = await fetch(`${baseUrl}/v1/notifications/webhooks`, {
+    headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!response.ok) return [];
+  const body: unknown = await response.json().catch(() => null);
+  const webhooks = isRecord(body) && Array.isArray(body.webhooks) ? body.webhooks : [];
+  const entries = webhooks
+    .filter(isRecord)
+    .map((webhook) => ({
+      id: stringValue(webhook.id),
+      url: stringValue(webhook.url),
+    }))
+    .filter((entry): entry is { id: string; url: string | null } =>
+      Boolean(entry.id && entry.id !== configuredWebhookId)
+    );
+  const normalizedHost = requestHost?.toLowerCase() ?? '';
+  entries.sort((left, right) => {
+    const leftMatches = normalizedHost && left.url?.toLowerCase().includes(normalizedHost) ? 0 : 1;
+    const rightMatches = normalizedHost && right.url?.toLowerCase().includes(normalizedHost) ? 0 : 1;
+    return leftMatches - rightMatches;
+  });
+  return entries.map((entry) => entry.id);
+}
+
 async function verifyEvent(
   request: NextRequest,
   event: JsonRecord
 ): Promise<
-  | { organizationId: bigint; environment: 'sandbox' | 'live' }
+  | { organizationId: bigint; environment: 'sandbox' | 'live'; baseUrl: string; token: string }
   | { response: NextResponse }
 > {
   const organizations = await prisma.organization.findMany({
     select: { id: true },
     orderBy: { id: 'asc' },
   });
+  const requestHost =
+    stringValue(request.headers.get('x-forwarded-host')) ??
+    stringValue(request.headers.get('host'));
   let hasUsableConfiguration = false;
   let verificationUnavailable = false;
 
@@ -91,38 +165,39 @@ async function verifyEvent(
         continue;
       }
 
-      const verificationResponse = await fetch(
-        `${baseUrl}/v1/notifications/verify-webhook-signature`,
-        {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${token}`,
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
-          },
-          body: JSON.stringify({
-            auth_algo: request.headers.get('paypal-auth-algo'),
-            cert_url: request.headers.get('paypal-cert-url'),
-            transmission_id: request.headers.get('paypal-transmission-id'),
-            transmission_sig: request.headers.get('paypal-transmission-sig'),
-            transmission_time: request.headers.get('paypal-transmission-time'),
-            webhook_id: account.webhookId,
-            webhook_event: event,
-          }),
-          signal: AbortSignal.timeout(10_000),
-        }
+      const primary = await verifyWebhookSignature(
+        baseUrl,
+        token,
+        request,
+        account.webhookId,
+        event
       );
-      const verificationBody: unknown = await verificationResponse.json().catch(() => null);
-      if (!verificationResponse.ok) {
+      if (primary.verified) {
+        return { organizationId: organization.id, environment: account.mode, baseUrl, token };
+      }
+
+      // Check active webhooks registered on the PayPal app in case a new tunnel URL/webhook ID was created.
+      const fallbackIds = await listRegisteredWebhookIds(
+        baseUrl,
+        token,
+        account.webhookId,
+        requestHost
+      );
+      let sawError = !primary.ok;
+      for (const fallbackId of fallbackIds) {
+        const result = await verifyWebhookSignature(baseUrl, token, request, fallbackId, event);
+        if (result.verified) {
+          return { organizationId: organization.id, environment: account.mode, baseUrl, token };
+        }
+        if (!result.ok) sawError = true;
+      }
+
+      if (sawError) {
         console.warn('PayPal webhook verification API returned an error.', {
           organizationId: organization.id.toString(),
-          status: verificationResponse.status,
+          status: primary.status,
         });
         verificationUnavailable = true;
-        continue;
-      }
-      if (isRecord(verificationBody) && verificationBody.verification_status === 'SUCCESS') {
-        return { organizationId: organization.id, environment: account.mode };
       }
     } catch (error) {
       console.warn('PayPal webhook verification request failed.', {
@@ -151,6 +226,37 @@ async function verifyEvent(
   };
 }
 
+async function fetchSubscriptionPayer(
+  baseUrl: string,
+  token: string,
+  subscriptionId: string
+): Promise<{ name: string | null; email: string | null; country: string | null }> {
+  try {
+    const response = await fetch(
+      `${baseUrl}/v1/billing/subscriptions/${encodeURIComponent(subscriptionId)}`,
+      {
+        headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+        signal: AbortSignal.timeout(8_000),
+      }
+    );
+    if (!response.ok) return { name: null, email: null, country: null };
+    const body: unknown = await response.json().catch(() => null);
+    if (!isRecord(body)) return { name: null, email: null, country: null };
+    const subscriber = isRecord(body.subscriber) ? body.subscriber : {};
+    const name =
+      stringValue(getPath(subscriber, 'name', 'full_name')) ??
+      ([
+        stringValue(getPath(subscriber, 'name', 'given_name')),
+        stringValue(getPath(subscriber, 'name', 'surname')),
+      ].filter(Boolean).join(' ') || null);
+    const email = stringValue(subscriber.email_address);
+    const country = stringValue(getPath(subscriber, 'shipping_address', 'address', 'country_code'));
+    return { name, email, country };
+  } catch {
+    return { name: null, email: null, country: null };
+  }
+}
+
 export async function POST(request: NextRequest): Promise<NextResponse> {
   const rawBody = await request.text();
   let event: unknown;
@@ -173,7 +279,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const eventType = stringValue(event.event_type) ?? '';
   const isPaymentEvent = [
     'PAYMENT.CAPTURE.COMPLETED',
+    'PAYMENT.CAPTURE.PENDING',
     'PAYMENT.SALE.COMPLETED',
+    'PAYMENT.SALE.PENDING',
   ].includes(eventType);
   let paymentValues: {
     transactionId: string;
@@ -183,6 +291,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     created: Date;
     payerName: string | null;
     email: string | null;
+    country: string | null;
     invoiceNo: string;
     serviceType: string;
     fee: Prisma.Decimal | null;
@@ -208,14 +317,45 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       );
     }
     const createdValue = dateFrom(resource.create_time) ?? new Date();
+    const fee = decimalValue(
+      getPath(resource, 'seller_receivable_breakdown', 'paypal_fee', 'value') ??
+      getPath(resource, 'transaction_fee', 'value')
+    );
+    const feeCurrency = (
+      stringValue(
+        getPath(resource, 'seller_receivable_breakdown', 'paypal_fee', 'currency_code') ??
+        getPath(resource, 'transaction_fee', 'currency_code')
+      ) ?? currencyCode
+    ).toUpperCase();
     const netRaw = getPath(resource, 'seller_receivable_breakdown', 'net_amount', 'value');
-    const received = decimalValue(netRaw) ?? gross;
-    const payerName = [
-      stringValue(getPath(resource, 'payer', 'name', 'given_name')),
-      stringValue(getPath(resource, 'payer', 'name', 'surname')),
-    ].filter(Boolean).join(' ');
-    const payerEmail = stringValue(getPath(resource, 'payer', 'email_address'));
-    const invoice = stringValue(resource.invoice_id) ?? `PAYPAL-${transactionId}`;
+    const received = decimalValue(netRaw) ??
+      (fee && feeCurrency === currencyCode.toUpperCase()
+        ? Prisma.Decimal.max(gross.minus(fee), 0).toDecimalPlaces(2)
+        : gross);
+    let payerName =
+      stringValue(getPath(resource, 'payer', 'name', 'alternate_full_name')) ??
+      stringValue(getPath(resource, 'payer', 'name', 'full_name')) ??
+      ([
+        stringValue(getPath(resource, 'payer', 'name', 'given_name')),
+        stringValue(getPath(resource, 'payer', 'name', 'surname')),
+      ].filter(Boolean).join(' ') ||
+        stringValue(getPath(resource, 'shipping', 'name', 'full_name')));
+    let payerEmail = stringValue(getPath(resource, 'payer', 'email_address'));
+    let payerCountry = stringValue(getPath(resource, 'payer', 'address', 'country_code'));
+    const billingAgreementId = stringValue(resource.billing_agreement_id);
+    if ((!payerName || !payerEmail) && billingAgreementId) {
+      const subPayer = await fetchSubscriptionPayer(
+        verified.baseUrl,
+        verified.token,
+        billingAgreementId
+      );
+      payerName = payerName || subPayer.name;
+      payerEmail = payerEmail || subPayer.email;
+      payerCountry = payerCountry || subPayer.country;
+    }
+    const invoiceId =
+      stringValue(resource.invoice_id) ??
+      stringValue(resource.invoice_number);
     paymentValues = {
       transactionId,
       gross,
@@ -224,9 +364,13 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       created: createdValue,
       payerName: payerName || null,
       email: payerEmail,
-      invoiceNo: invoice.slice(0, 64),
-      serviceType: (stringValue(resource.description) ?? 'PayPal payment').slice(0, 100),
-      fee: decimalValue(getPath(resource, 'seller_receivable_breakdown', 'paypal_fee', 'value')),
+      country: payerCountry,
+      invoiceNo: invoiceId ?? '',
+      serviceType: (
+        stringValue(resource.description) ??
+        (billingAgreementId ? 'Recurring payment' : 'PayPal payment')
+      ).slice(0, 100),
+      fee,
     };
   }
 
@@ -245,9 +389,34 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
             organizationId: verified.organizationId,
             paypalTransactionId: paymentValues.transactionId,
           },
-          select: { leadId: true },
+          select: {
+            leadId: true,
+            clientName: true,
+            email: true,
+            clientNameGateway: true,
+            emailGateway: true,
+            country: true,
+            invoiceNo: true,
+            invoiceDate: true,
+          },
         });
         const leadId = existing?.leadId ?? await uniqueLeadId();
+        const receivedDate = formattedDate(paymentValues.created);
+        const invoiceNo = resolvePayPalInvoiceNo({
+          existingInvoiceNo: existing?.invoiceNo,
+          gatewayInvoiceId: paymentValues.invoiceNo,
+          leadId,
+          receivedDate,
+        });
+        const invoiceDate = await resolvePayPalInvoiceDate({
+          existingInvoiceDate: existing?.invoiceDate,
+          receivedDate,
+        });
+        const clientName = paymentValues.payerName || existing?.clientName || null;
+        const email = paymentValues.email || existing?.email || null;
+        const clientNameGateway = paymentValues.payerName || existing?.clientNameGateway || null;
+        const emailGateway = paymentValues.email || existing?.emailGateway || null;
+        const country = paymentValues.country || existing?.country || null;
         await prisma.payment.upsert({
           where: {
             organizationId_paypalTransactionId: {
@@ -259,17 +428,18 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
             organizationId: verified.organizationId,
             paypalTransactionId: paymentValues.transactionId,
             leadId,
-            clientName: paymentValues.payerName,
-            email: paymentValues.email,
-            clientNameGateway: paymentValues.payerName,
-            emailGateway: paymentValues.email,
+            clientName,
+            email,
+            clientNameGateway,
+            emailGateway,
+            country,
             amountProcessed: paymentValues.gross,
             amountReceived: paymentValues.received,
             paymentCurrency: paymentValues.currency,
-            receivedDate: formattedDate(paymentValues.created),
+            receivedDate,
             serviceType: paymentValues.serviceType,
-            invoiceNo: paymentValues.invoiceNo,
-            invoiceDate: formattedDate(paymentValues.created),
+            invoiceNo,
+            invoiceDate,
             paymentMethod: 'PayPal',
             paypalEnvironment: verified.environment,
             settlementGross: paymentValues.gross,
@@ -282,17 +452,18 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           },
           update: {
             leadId,
-            clientName: paymentValues.payerName,
-            email: paymentValues.email,
-            clientNameGateway: paymentValues.payerName,
-            emailGateway: paymentValues.email,
+            clientName,
+            email,
+            clientNameGateway,
+            emailGateway,
+            country,
             amountProcessed: paymentValues.gross,
             amountReceived: paymentValues.received,
             paymentCurrency: paymentValues.currency,
-            receivedDate: formattedDate(paymentValues.created),
+            receivedDate,
             serviceType: paymentValues.serviceType,
-            invoiceNo: paymentValues.invoiceNo,
-            invoiceDate: formattedDate(paymentValues.created),
+            invoiceNo,
+            invoiceDate,
             paymentMethod: 'PayPal',
             paypalEnvironment: verified.environment,
             settlementGross: paymentValues.gross,

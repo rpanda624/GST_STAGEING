@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -90,8 +90,15 @@ export function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
     paymentMethodFilter,
     setPaymentMethodFilter,
   } = useLeads();
-  const paypalCount = leads.filter(lead => lead.paymentMethod === 'PayPal').length;
-  const stripeCount = leads.filter(lead => lead.paymentMethod === 'Stripe').length;
+  const { paypalCount, stripeCount } = useMemo(() => {
+    let paypal = 0;
+    let stripe = 0;
+    for (const lead of leads) {
+      if (lead.paymentMethod === 'PayPal') paypal++;
+      else if (lead.paymentMethod === 'Stripe') stripe++;
+    }
+    return { paypalCount: paypal, stripeCount: stripe };
+  }, [leads]);
   const { user, logout } = useAuth();
   const navSections = VERTICAL_NAV_DATA;
   const displayName = user?.name || 'Account';
@@ -533,7 +540,7 @@ export function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
       </Box>
     );
 
-    const content = href ? <Link href={href}>{row}</Link> : row;
+    const content = href ? <Link href={href} prefetch>{row}</Link> : row;
 
     return isMini ? (
       <Tooltip title={label} placement="right" arrow>
@@ -857,7 +864,9 @@ export function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
               href: '/new-subscription',
               onClick: () => {
                 setSearchOpen(false);
-                startNavigation('/new-subscription');
+                if (!isAddLeadActive) {
+                  startNavigation('/new-subscription');
+                }
                 if (isLgDown) onMobileClose();
               },
             })}
@@ -869,7 +878,9 @@ export function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
               href: '/admin-settings',
               onClick: () => {
                 setSearchOpen(false);
-                startNavigation('/admin-settings');
+                if (!isAdminSettingsActive) {
+                  startNavigation('/admin-settings');
+                }
                 if (isLgDown) onMobileClose();
               },
             })}
@@ -881,7 +892,9 @@ export function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
               href: '/settings',
               onClick: () => {
                 setSearchOpen(false);
-                startNavigation('/settings');
+                if (!isSettingsActive) {
+                  startNavigation('/settings');
+                }
                 if (isLgDown) onMobileClose();
               },
             })}
